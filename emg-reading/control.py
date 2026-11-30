@@ -400,7 +400,16 @@ class Controller:
         class_on = any(on.values())
         on["clench"] = effort >= p["pulse_level"]
         gated = p["still_gate"] and moving
-        # Holding, the triggers keep timing so open and close still move the hand, only the events are dropped
+        if gated:
+            # A trigger on while the arm moves has to go off before it counts, so it can't fire the moment the arm
+            # stops. Held open, close, wider and narrower keep running while holding, only their events are dropped
+            keep = ({r["trigger"] for r in rules if r["how"] == "held" and r["action"] in MOVES}
+                    if self.state != "idle" else set())
+            for t in set(triggers) - keep - self.stuck:
+                if on[t]:
+                    self.stuck.add(t)
+                    self.run_t[t], self.used[t] = 0.0, False
+                    self.counts.pop(t, None)
         relaxed_gate = gated and self.state == "idle"
         held = {r["trigger"]: r for r in rules if r["how"] == "held"}
         events = []

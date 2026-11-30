@@ -2898,6 +2898,15 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   holding). Saved profiles keep their own mapping, add the two rules on the mapping page.
 - Bug in the morning's gate: in rules mode, holding a grip with the arm moving and a held rule's trigger on (open)
   raised a KeyError on the counts. Fixed with the shape tweaks, before it was used live.
+- Rules interfering with each other (Noah's concern): tests for every overlap in the sign mapping
+  (`test_sign_rules_*`): the thumb out hold that picks pinch can't go on to widen it (it has to go off first); a
+  double thumb flick picks tripod without pinch first; flicks under 0.5 s while holding change nothing; a tweak
+  doesn't close the hand, release and open still work after it and the shape goes with the grip; lock freezes the
+  shape; a long hold isn't counted as a repeat on the same sign. One real overlap found and fixed: a sign that came
+  on while the arm moved fired the moment the arm stopped if still held (its time ran through the movement). Now
+  every trigger on while moving has to go off first, except held open, close, wider and narrower while holding,
+  which keep working. Left: thumb out and little out are the pair the model confuses most (devlog 2026-11-27), and
+  they now mean wider and narrower as well as pinch and fist, so a stale calibration nudges the shape the wrong way.
 - Motor noise test on the Haptics tab (`motor_noise.py`, `tools.MotorNoise`; Noah: noise from the haptics only at
   high grip effort, the hand then releases or switches and effort jumps): relaxed (all outputs 25 to 100 %, then
   each alone), light and hard squeeze (per duty a squeeze held through motors off, on, off, a break between). Per on
@@ -2935,7 +2944,7 @@ Now: control on the signs
 - Blend mode live: calibrate with a short protocol A session first, tune with the live loop (set settings over
   the API, Noah tests). Then log Control runs to a file and a cued live test with scores.
 - Measure false grips per minute in everyday activity, and a "hold to switch" rule.
-- Grip shape tweaks on the arm (2026-11-30): do thumb out and little out read reliably while holding, is 30 % the
+- Grip shape tweaks on the arm (2026-11-30): recalibrate first, then check thumb out and little out read reliably while holding, is 30 % the
   right span, and per-grip variants (thumb position) if the generic open/fist direction isn't what the boss meant.
 - Arm movement gate on the arm (2026-11-30): carry something while walking and reaching, check no grip changes or
   releases, and that a pick right after stopping isn't held back too long (0.5 s window).
