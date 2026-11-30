@@ -754,6 +754,17 @@ def two_flicks(sign):
     return [(sign, 0.0, 4), ("rest", 0.0, 4), (sign, 0.0, 4), ("rest", 0.0, 20)]
 
 
+def test_held_0_s_event_with_a_repeat_on_the_same_trigger_is_refused():
+    repeat = {"trigger": "two_point", "how": "repeated", "value": 2, "action": "release"}
+    for action in ("fist", "lock", "release"):
+        held = {"trigger": "two_point", "how": "held", "value": 0.0, "action": action}
+        with pytest.raises(ValueError):
+            check_rules({"holding": [held, dict(repeat, action="lock" if action == "release" else "release")]}, POSES)
+        check_rules({"holding": [dict(held, value=0.4), repeat if action != "release" else dict(repeat, action="lock")]}, POSES)
+    # Open and close share a trigger with a repeat, as in protocol-f-default
+    check_rules({"holding": [dict(repeat), {"trigger": "two_point", "how": "held", "value": 0.0, "action": "open"}]}, POSES)
+
+
 def test_sign_rules_are_protocol_f_default():
     c = signs_mapping()
     assert sign_run(c, ("two_point", 0.0, 12), ("rest", 0.0, 6)) == ["start"] and c.grip == "point"

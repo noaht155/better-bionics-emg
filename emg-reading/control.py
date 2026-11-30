@@ -168,6 +168,13 @@ def _check_list(rules, poses):
         if key in seen:
             raise ValueError(f"two rules for {r['trigger']} {r['how']}" + (f" {r['value']:g}" if key[2] else ""))
         seen.add(key)
+    for r in rules:
+        # Held at 0 s fires on the first step of every episode, so no episode is left to count as a repeat. Open
+        # and close wait FLICK_MAX_S before counting, so they can share a trigger with a repeat
+        if (r["how"] == "held" and r["value"] < EPS and r["action"] not in MOVES
+                and any(o["trigger"] == r["trigger"] and o["how"] == "repeated" for o in rules)):
+            raise ValueError(f"{r['trigger']} held 0 s fires before any repeat on {r['trigger']} can count, "
+                             f"hold it longer or move the repeat")
 
 
 def movement(accel):

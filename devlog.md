@@ -2915,6 +2915,14 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
 - Pick and close are one hold (Noah): little out held picks fist and, held on, goes straight on closing it (little
   out held 0 s = close while holding); two point the same into open. Kept on purpose, pinned by
   `test_sign_rules_pick_and_close_are_one_hold`. A "go off first" version was tried and reverted the same day.
+- Mapping check: a rule held at 0 s that picks a pose, locks or releases now can't share a trigger with a repeated
+  rule in the same list (`check_rules`; it fired before any repeat could count). Open and close still can.
+  Noah's two saved mappings pass. A mapping saved elsewhere that breaks it is refused with the reason when loaded.
+- Sign network retrained on every completed F session, hum ones included (`ringnet_2026-11-05_140756_signs_
+  2026-11-30_115420.pt`, 14 sessions, benchmark left out, 66 s). The quick calibration takes the newest sign network,
+  so the next one uses it. The 11-05 network had 7 sessions, none after 10-20.
+- Stopped F sessions as extra data: the four long ones (11-16 `103404`, 11-24 `111722`, `124854`, `140010`) hold
+  38 labelled windows in all; the 11-24 ones are headset tests stopped at the first break. Nothing to gain.
 - Motor noise test on the Haptics tab (`motor_noise.py`, `tools.MotorNoise`; Noah: noise from the haptics only at
   high grip effort, the hand then releases or switches and effort jumps): relaxed (all outputs 25 to 100 %, then
   each alone), light and hard squeeze (per duty a squeeze held through motors off, on, off, a break between). Per on
@@ -2933,10 +2941,9 @@ Now: control on the signs
   connecting. `diagnostics/motor_pickup.py` already runs the motors in timed blocks against the band. Still to do: hum with the motors running, and a
   small battery supply for the motors to see if ch 0 and 1 drop to their unplugged 40 and 22 uV.
 - Hum on ch 3: the hub can't be opened (Noah). Check how the ch 3 and 5 pads sit in the socket, then recheck hum.
-- Hum sessions train since 2026-11-30: retrain the app's sign network with them and calibrate. Quest finish card
-  text changed with it, rebuild the Quest app (`build.sh`).
-- Mapping page: a held pose rule at 0 s silently cancels repeated rules on the same trigger, `check_rules` lets it
-  through (open and close no longer do since `FLICK_MAX_S`).
+- Hum sessions train since 2026-11-30, sign network retrained the same day: do a quick calibration on it and pick
+  that calibration in the mapping (protocol-f-default still names the 11-20 one). Quest finish card text changed,
+  rebuild the Quest app (`build.sh`).
 - Sign network (in `ml/` with calibration since 2026-10-19; calibrated score flat from 1 training session on, see the
   2026-10-21 learning curve): try it live against the sign LDA, and trigger mode with
   it on the Control tab (sign map, clench level against the sign session's levels). Open is out of new F sessions
