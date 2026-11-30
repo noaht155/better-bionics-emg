@@ -237,6 +237,7 @@ class ControlParams(BaseModel):
     mode: Literal["lock", "blend", "trigger", "rules"] = CONTROL_DEFAULTS["mode"]
     smooth_s: float = Field(CONTROL_DEFAULTS["smooth_s"], ge=0, le=3)
     rules_smooth_s: float = Field(CONTROL_DEFAULTS["rules_smooth_s"], ge=0, le=1)
+    rules_gap_s: float = Field(CONTROL_DEFAULTS["rules_gap_s"], ge=0.1, le=3)
     lock_s: float = Field(CONTROL_DEFAULTS["lock_s"], ge=0, le=5)
     pulse_level: float = Field(CONTROL_DEFAULTS["pulse_level"], ge=0, le=1)
     long_s: float = Field(CONTROL_DEFAULTS["long_s"], ge=0.1, le=3)

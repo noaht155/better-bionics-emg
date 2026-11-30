@@ -8,7 +8,8 @@ const ALL_MODES = ["lock", "blend", "trigger", "rules"];
 const CONTROL_PARAMS = [
   { key: "mode", basic: true, label: "Mode", options: ["rules", "trigger", "lock", "blend"], help: "" },
   { key: "pulse_level", basic: true, modes: ["trigger", "rules"], label: "Clench level", min: 0.02, max: 0.8, step: 0.01, help: "effort that counts as a clench" },
-  { key: "gap_s", modes: ["trigger", "rules"], label: "Pause s", min: 0.2, max: 2, step: 0.05, help: "pause after the last short clench or flick that ends the count" },
+  { key: "gap_s", modes: ["trigger", "rules"], label: "Clench pause s", min: 0.2, max: 2, step: 0.05, help: "pause after the last short clench that ends the count" },
+  { key: "rules_gap_s", modes: ["rules"], label: "Flick pause s", min: 0.2, max: 2, step: 0.05, help: "how long a trigger can stay off between flicks of one repeat; a repeat at the highest count fires straight away, lower counts wait this long" },
   { key: "long_s", modes: ["trigger"], label: "Long clench s", min: 0.2, max: 2, step: 0.05, help: "a clench held this long is fist, shorter ones are counted" },
   { key: "release_with", modes: ["trigger"], label: "Release with", options: ["point", "open"], help: "two flicks of this gesture go back to picking a grip. point keeps the open hand for opening only" },
   { key: "pinch_clenches", modes: ["trigger"], label: "Pinch clenches", min: 1, max: 2, step: 1, help: "clenches for pinch, tripod and key are this, +1 and +2. 2 means a single clench picks nothing, most false picks were single clenches" },

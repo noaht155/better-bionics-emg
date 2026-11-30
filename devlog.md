@@ -2945,9 +2945,17 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   - A class on for longer than a flick (0.4 s) counts as a hold even without a held rule.
   - `rules_smooth_s` (Control tab, rules mode, 0.05 s): the probabilities are averaged before the rules read them.
     Longer cut a bit more (0.1 s: 0.6 / 0.5) but needs flicks over about 0.2 s.
-  After both: 97.5 % right picks, 0.6 false events per minute relaxed, 0.5 holding, picks 0.05 s later. Replay
-  only, check on the arm that quick double flicks still register. The benchmark's open cues were left out: the
-  network has no open since open left the F sessions, so they all read as thumb out.
+  After both: 97.5 % right picks, 0.6 false events per minute relaxed, 0.5 holding, picks 0.05 s later. The
+  benchmark's open cues were left out: the network has no open since open left the F sessions, so they all read as
+  thumb out.
+- Double flicks in the same replay: two real flicks spliced from the start and end of two cues of one sign, with
+  real rest between, for every double in the mapping (tripod, key, lock relaxed; release, lock holding). With the
+  0.05 s smoothing and the old 0.6 s pause, flicks 0.5 s apart worked 76 % of the time (91 % without smoothing),
+  0.7 s apart 2 %: the pause that ends a flick count was too short. Rules mode now has its own `rules_gap_s` (Flick
+  pause, 1.0 s) for sign flicks; clenches keep `gap_s` (0.6 s, shared with trigger mode). Every double in the sign
+  mapping is at its highest count, so it fires on the second flick and the longer pause adds no delay. Now 95 to
+  99 % for flicks 0.15 to 0.3 s long and 0.3 to 0.7 s apart, false events 0.7 per minute relaxed, 0.8 holding
+  (from 2.5 and 1.7 before today). A flick has to stay under 0.4 s, longer is a hold.
 
 ## Open
 
@@ -2981,6 +2989,8 @@ Now: control on the signs
 - Measure false grips per minute in everyday activity, and a "hold to switch" rule.
 - Grip shape tweaks on the arm (2026-11-30): recalibrate first, then check thumb out and little out read reliably while holding, is 30 % the
   right span, and per-grip variants (thumb position) if the generic open/fist direction isn't what the boss meant.
+- Rules mode on the arm (2026-11-30): with the new smoothing and flick pause, count wrong locks, releases and
+  picks, and check double flicks feel quick enough (flicks under 0.4 s, Flick pause 1.0 s).
 - Arm movement gate on the arm (2026-11-30): carry something while walking and reaching, check no grip changes or
   releases, and that a pick right after stopping isn't held back too long (0.5 s window).
 - Bring latency under 200 ms: shorter windows and vote, at some cost in accuracy.

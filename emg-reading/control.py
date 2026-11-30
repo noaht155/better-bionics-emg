@@ -30,7 +30,7 @@ mode "rules" (Noah, 2026-10-19) is trigger mode with the wiring as lists the use
 "action": "close", "open", "release" or a pose}. A clench is effort above pulse_level; a class is on while its probability is
 at least the threshold. Held fires once the trigger has been on that long; repeated counts short episodes (shorter
 than the trigger's held rule, or than FLICK_MAX_S if that rule is open or close, so the hand can open from 0 s and
-still listen for a double flick) and fires after gap_s without a new one, or straight away at the highest count any
+still listen for a double flick) and fires after gap_s (clench) or rules_gap_s (a class) without a new one, or straight away at the highest count any
 rule of that trigger asks for. The mapping has one list used while relaxed (no grip) and one while holding a grip, and
 either can hold any rule: a pose picks it (while holding it switches to it at the same closure), release goes back
 to relaxed, close and open move the hand for as long as their trigger stays on (speed set by effort), and do nothing
@@ -59,7 +59,8 @@ DEFAULTS = {"threshold": 0.7, "vote_n": 8, "start_level": 0.02, "onset_s": 3.0, 
             "release_level": 0.03, "release_s": 1.5, "max_distance": 6.0, "spring_w": 12,
             "mode": "lock", "smooth_s": 0.25, "lock_s": 0.5,
             "pulse_level": 0.2, "long_s": 0.7, "gap_s": 0.6, "double_s": 1.0, "release_with": "point",
-            "still_gate": True, "pinch_clenches": 1, "rules_smooth_s": 0.05}
+            "still_gate": True, "pinch_clenches": 1, "rules_smooth_s": 0.05,
+            "rules_gap_s": 1.0}
 # Rules mode: a mapping is two lists, the rules used while relaxed (no grip) and while holding one. The grip default is trigger mode's defaults written as rules; sign models get their own (Noah,
 # 2026-10-19), since E and F have no clench (rules_for)
 DEFAULT_RULES = {"relaxed": [{"trigger": "clench", "how": "held", "value": 0.7, "action": "fist"},
@@ -483,7 +484,9 @@ class Controller:
                 # A class has to stay off a little to end an episode, so a one window drop isn't a second flick
                 if run > 0 and (t == "clench" or self.off_t[t] >= FLICK_GAP_S - EPS):
                     run, used = 0.0, False
-                elif run == 0 and self.counts.get(t) and self.off_t[t] >= p["gap_s"] - EPS:
+                # Clenches count as in trigger mode; sign flicks get longer, flicks 0.5 to 0.7 s apart failed at
+                # 0.6 s (diagnostics/signs/rules_replay.py)
+                elif run == 0 and self.counts.get(t) and self.off_t[t] >= p["gap_s" if t == "clench" else "rules_gap_s"] - EPS:
                     events += self._repeats(rules, t, self.counts[t])
                     self.counts[t] = 0
             self.run_t[t], self.used[t] = run, used

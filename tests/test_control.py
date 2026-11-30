@@ -19,7 +19,8 @@ def probs(grip, p=0.9):
 
 # Fixed here so the tests don't move when the tuned defaults change
 BASE = {"threshold": 0.8, "vote_n": 3, "start_level": 0.15, "onset_s": 0.6, "release_mode": "either",
-        "release_level": 0.08, "release_s": 0.5, "spring_w": 0, "rules_smooth_s": 0.0}
+        "release_level": 0.08, "release_s": 0.5, "spring_w": 0, "rules_smooth_s": 0.0,
+        "rules_gap_s": 0.6}
 
 
 def make(**params):
