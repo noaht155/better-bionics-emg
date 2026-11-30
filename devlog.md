@@ -2912,10 +2912,9 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   close. Wrist bends (notsign) can't trigger any rule (Noah: the hand is for transradial amputees), refused in
   `check_rules`; the mapping page never offered them. Thumb out shares wider (held) and lock (two flicks): a long
   hold isn't counted as a flick, two flicks lock without widening, locked it doesn't widen (tested).
-- Overlap in protocol-f-default: little out held picked fist and, held on, went straight on closing it (little out
-  held 0 s = close while holding); two point the same into open. Open, close and wider ignored the "has to go off
-  first" check that picks and events already had. Now the sign that picked a grip has to go off before it moves the
-  hand. Squeezing still closes as before. Revert this one commit if pick and close in one hold was wanted.
+- Pick and close are one hold (Noah): little out held picks fist and, held on, goes straight on closing it (little
+  out held 0 s = close while holding); two point the same into open. Kept on purpose, pinned by
+  `test_sign_rules_pick_and_close_are_one_hold`. A "go off first" version was tried and reverted the same day.
 - Motor noise test on the Haptics tab (`motor_noise.py`, `tools.MotorNoise`; Noah: noise from the haptics only at
   high grip effort, the hand then releases or switches and effort jumps): relaxed (all outputs 25 to 100 %, then
   each alone), light and hard squeeze (per duty a squeeze held through motors off, on, off, a break between). Per on

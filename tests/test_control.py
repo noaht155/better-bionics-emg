@@ -767,14 +767,11 @@ def test_sign_rules_are_protocol_f_default():
         check_rules({"relaxed": [{"trigger": "notsign", "how": "held", "value": 0.5, "action": "fist"}]}, POSES)
 
 
-def test_sign_rules_the_hold_that_picks_fist_does_not_close_or_tweak_it():
+def test_sign_rules_pick_and_close_are_one_hold():
+    # Noah, 2026-11-30: little out held picks fist and, held on, goes straight on closing it
     c = signs_mapping()
-    # Little out held picks fist at 0.5 s; held on, it must not go on to close the hand (its holding rule)
-    assert sign_run(c, ("little_out", 0.0, 60)) == ["start"] and c.grip == "fist"
-    assert c.closure == 0.0 and c.shape == 0.0
-    # Let go and hold it again: now it closes
-    sign_run(c, ("rest", 0.0, 6), ("little_out", 0.0, 20))
-    assert c.closure > 0
+    assert sign_run(c, ("little_out", 0.0, 30)) == ["start"] and c.grip == "fist"
+    assert c.closure > 0 and c.shape == 0.0
 
 
 def test_sign_rules_wider_and_lock_share_thumb_out():

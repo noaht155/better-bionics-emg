@@ -494,9 +494,8 @@ class Controller:
             break
 
         if self.state == "active" and event is None and not self.locked:
-            # The sign that picked the grip has to go off first, so holding it on doesn't close or open the hand
             moving_to = {r["action"] for r in rules if r["action"] in MOVES and on[r["trigger"]]
-                         and r["trigger"] not in self.stuck and self.run_t.get(r["trigger"], 0.0) >= r["value"] - EPS}
+                         and self.run_t.get(r["trigger"], 0.0) >= r["value"] - EPS}
             if not gated:
                 if "wider" in moving_to:
                     self.shape = min(1.0, self.shape + SHAPE_SPEED * dt)
