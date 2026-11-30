@@ -325,6 +325,7 @@ def train(folders, options, evaluate_it=True, log=None):
              "channels": list(channels.pop()), "rate": metas[0]["rate"], "filter_version": FILTER_VERSION,
              "window_ms": WINDOW_MS, "step_ms": STEP_MS,
              "vote": options["vote"], "sessions": list(sessions), "subject": metas[0].get("subject"),
+             "hum_sessions": [n for n, m in zip(sessions, metas) if m.get("hum_passed")],
              "trained": time.strftime("%Y-%m-%d %H:%M"), "windows": int(known.sum()),
              # Training sessions are all turned to the reference orientation, live windows are turned the same way
              # when the band sits as in the newest of them

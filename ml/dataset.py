@@ -53,8 +53,14 @@ VERSION = f"8-f{FILTER_VERSION}-w{WINDOW}-s{STEP}-{'.'.join(GESTURE_SET)}"
 
 
 def trainable(meta):
-    """Completed, and no hum let through (hum allowed sessions only calibrate)."""
-    return bool(meta.get("completed")) and not meta.get("hum_passed")
+    """Completed. Sessions with hum let through train too since 2026-11-30: they raised the sign network's calibrated
+    benchmark score by 3 points (devlog). Models list them in hum_sessions."""
+    return bool(meta.get("completed"))
+
+
+def hum_sessions(folders):
+    """Names of the folders whose session let hum through."""
+    return [Path(f).name for f in folders if json.loads((Path(f) / "session.json").read_text()).get("hum_passed")]
 
 
 def good_sessions(data_dir=DATA_DIR):

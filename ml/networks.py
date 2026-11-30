@@ -52,7 +52,7 @@ def train_all(epochs, sessions=None):
     t0 = time.time()
     model = train(list(data.values()), epochs, seed=0, progress=epoch_printer())
     first = next(iter(data.values()))
-    info = {"kind": "general", "sessions": list(data), "epochs": epochs, "created": time.strftime("%Y-%m-%d %H:%M"),
+    info = {"kind": "general", "sessions": list(data), "hum_sessions": dataset.hum_sessions(folders), "epochs": epochs, "created": time.strftime("%Y-%m-%d %H:%M"),
             "channels": [int(c) for c in first["channels"]], "rate": dataset.RATE, "window": dataset.WINDOW,
             "step_ms": STEP_MS, "vote": 3}
     path = NETWORK_DIR / f"ringnet_{time.strftime('%Y-%m-%d_%H%M%S')}.pt"
@@ -181,7 +181,8 @@ def train_signs(network, folders, epochs, exclude=()):
     t0 = time.time()
     model, base = fine_tune_signs(network, parts, epochs, exclude, epoch_printer())
     last = json.loads((folders[-1] / "session.json").read_text()).get("settings", {})
-    info = dict(base, kind="signs", signs=True, base=network, sessions=[f.name for f in folders], epochs=epochs,
+    info = dict(base, kind="signs", signs=True, base=network, sessions=[f.name for f in folders],
+                hum_sessions=dataset.hum_sessions(folders), epochs=epochs,
                 mirrored=mirrored(last), created=time.strftime("%Y-%m-%d %H:%M"))
     for k in ("calibrated_on", "reps", "balanced", "seen_in_training"):
         info.pop(k, None)

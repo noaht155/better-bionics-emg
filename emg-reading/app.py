@@ -530,7 +530,8 @@ def model_list():
             continue
         loso = (model.get("evaluation") or {}).get("loso", {}).get(model["vote"])
         out.append({"name": path.name, "subject": model["subject"], "trained": model["trained"],
-                    "sessions": model["sessions"], "classes": model["classes"], "options": model["options"],
+                    "sessions": model["sessions"], "hum_sessions": model.get("hum_sessions", []),
+                    "classes": model["classes"], "options": model["options"],
                     "accuracy": loso["accuracy"] if loso else None,
                     # Models trained before balanced accuracy was added don't have it
                     "balanced": loso.get("balanced") if loso else None,
@@ -970,7 +971,7 @@ def make_app(recorder, band, camera, tools, lan=True, serving=False):
             if Path(name).name != name or not (NETWORK_DIR / name).is_file():
                 refuse("unknown network")
             if settings.job == "signs":
-                signs = [s["name"] for s in session_list() if s["completed"] and not s["hum_passed"] and s["signs"]]
+                signs = [s["name"] for s in session_list() if s["completed"] and s["signs"]]
                 if not settings.sessions or any(n not in signs for n in settings.sessions):
                     refuse("pick at least one completed sign session")
                 args = ["ml.networks", "signs", name, "--epochs", str(settings.epochs), "--sessions", *settings.sessions]

@@ -338,14 +338,16 @@ def test_hum_pauses_until_allowed_then_only_flags_the_session():
     assert [e["kind"] for e in r.session.events].count("hum") == 1
 
 
-def test_hum_passed_sessions_stay_out_of_training(tmp_path):
+def test_hum_passed_sessions_train_and_are_named(tmp_path):
     assert dataset.trainable({"completed": True})
-    assert not dataset.trainable({"completed": True, "hum_passed": True})
+    assert dataset.trainable({"completed": True, "hum_passed": True})
     plan = [{"kind": "hold", "label": "fist"}]
     for name, hum in (("clean", False), ("hummy", True)):
         (tmp_path / name).mkdir()
         (tmp_path / name / "session.json").write_text(json.dumps({"completed": True, "hum_passed": hum, "plan": plan}))
-    assert [f.name for f in dataset.good_sessions(tmp_path)] == ["clean"]
+    good = dataset.good_sessions(tmp_path)
+    assert [f.name for f in good] == ["clean", "hummy"]
+    assert dataset.hum_sessions(good) == ["hummy"]
 
 
 def test_sign_sessions_train_their_signs_and_refuse_a_mix(tmp_path):

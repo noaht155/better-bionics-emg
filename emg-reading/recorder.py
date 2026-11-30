@@ -82,7 +82,7 @@ class Recorder:
         self.paused = False
         # Set when hum paused the session: which channels, and the first cue to redo
         self.hum_pause = None
-        # Hum allowed: it no longer pauses, and a session that had any is kept out of training (it still calibrates)
+        # Hum allowed: it no longer pauses, and a session that had any is marked (hum_passed) on the models it trains
         self.allow_hum = False
         self.hum_passed = False
         self.hum_logged = -1

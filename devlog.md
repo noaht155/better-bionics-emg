@@ -2888,8 +2888,9 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
 
   Sign net 3 seeds (seed noise about 0.6). Calibrated LDA refits on the session alone, so it doesn't change. The hum
   sessions help the network everywhere, the October benchmark too (+3.1 calibrated), so it isn't only that they are
-  recent: more sessions and band positions matter more than the hum they carry. Not yet changed in
-  `dataset.trainable`, waiting on Noah.
+  recent: more sessions and band positions matter more than the hum they carry. Hum sessions train since then
+  (Noah): `dataset.trainable` is completed only, every saved model lists its hum sessions in `hum_sessions`, the
+  model picker shows "N with hum". Ticked by default on the Train tab like any session.
 
 ## Open
 
@@ -2903,8 +2904,8 @@ Now: control on the signs
   connecting. `diagnostics/motor_pickup.py` already runs the motors in timed blocks against the band. Still to do: hum with the motors running, and a
   small battery supply for the motors to see if ch 0 and 1 drop to their unplugged 40 and 22 uV.
 - Hum on ch 3: the hub can't be opened (Noah). Check how the ch 3 and 5 pads sit in the socket, then recheck hum.
-- Hum sessions in training: tested 2026-11-30, they help the sign network (+3.1 calibrated on the benchmark). Decide
-  whether `dataset.trainable` lets hum-passed sessions train (Noah), then retrain the app's sign network.
+- Hum sessions train since 2026-11-30: retrain the app's sign network with them and calibrate. Quest finish card
+  text changed with it, rebuild the Quest app (`build.sh`).
 - Mapping page: a held pose rule at 0 s silently cancels repeated rules on the same trigger, `check_rules` lets it
   through (open and close no longer do since `FLICK_MAX_S`).
 - Sign network (in `ml/` with calibration since 2026-10-19; calibrated score flat from 1 training session on, see the

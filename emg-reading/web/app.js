@@ -688,7 +688,7 @@ function showOutro(r) {
   $("outro-title").textContent = { done: "Session complete", stopped: "Stopped early", practice: "Practice run done" }[kind];
   const marked = r.marked_bad ? ` <b>${plural(r.marked_bad, "cue")} marked bad, left out of training.</b>` : "";
   $("outro-note").innerHTML = {
-    done: r.hum_passed ? `Saved to ${r.folder}. It had hum, so it only calibrates and is left out of training.${marked}`
+    done: r.hum_passed ? `Saved to ${r.folder}, ready for training. It had hum, models trained on it say so.${marked}`
       : `Saved to ${r.folder}, ready for training.${marked}`,
     stopped: r.practice ? "Nothing was saved." : `Saved to ${r.folder}, not used for training because it didn't finish.`,
     practice: `Nothing was saved.${marked}`,

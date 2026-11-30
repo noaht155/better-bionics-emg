@@ -95,7 +95,7 @@ public class Finish
             : "";
         shown.note.text = stopped ? last.practice ? "Nothing was saved." : "Saved, not used for training because it didn't finish."
             : last.practice ? "Nothing was saved." + marked
-            : last.hum_passed ? "Saved. It had hum, so it only calibrates and is left out of training." + marked
+            : last.hum_passed ? "Saved. It had hum, models trained on it say so." + marked
             : quick ? "Saved. Calibrate the network on it, then control with it." + marked
             : "Saved, ready for training." + marked;
         int s = Mathf.RoundToInt(last.seconds);
