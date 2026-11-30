@@ -360,6 +360,9 @@ def test_still_gate_freezes_grip_changes_in_every_mode(mode):
     run_moving(c, ("fist", 0.9, 10))
     assert c.closure > closure
     assert run_moving(c, *letting_go) == [] and c.grip == "fist"
+    # A held rule's trigger staying on while moving and holding
+    run_moving(c, ("open", 0.0, 20))
+    run(c, ("fist", 0.5, 20))
     assert "release" in run(c, *letting_go)
     c = make(mode=mode, still_gate=False)
     assert run_moving(c, *pick) == ["start"]
@@ -486,6 +489,29 @@ def test_rules_clench_with_a_rule_class_on_is_that_class():
     assert run(c, ("open", 0.5, 4), PAUSE, GAP) == [] and c.state == "idle"
 
 
+def test_rules_wider_and_narrower_tweak_the_held_grip():
+    c = rules()
+    c.set_rules({"relaxed": [{"trigger": "pinch", "how": "held", "value": 0.0, "action": "pinch"}],
+                 "holding": [{"trigger": "tripod", "how": "held", "value": 0.5, "action": "wider"},
+                             {"trigger": "key", "how": "held", "value": 0.5, "action": "narrower"}]})
+    assert run(c, ("pinch", 0.0, 1)) == ["start"] and c.grip == "pinch"
+    run(c, ("rest", 0.0, 4), ("tripod", 0.0, 10))
+    assert 0 < c.shape < 1
+    run(c, ("tripod", 0.0, 60))
+    assert c.shape == 1.0
+    # Stays when the trigger goes off, the pose sits SHAPE_SPAN of the way to open
+    run(c, ("rest", 0.0, 10))
+    assert c.shape == 1.0
+    from control import SHAPE_SPAN
+    pinch, open_ = np.array(POSES["pinch"]), np.array(POSES["open"])
+    assert np.allclose(c._shaped(pinch), pinch + SHAPE_SPAN * (open_ - pinch))
+    run(c, ("key", 0.0, 100))
+    assert c.shape == -1.0
+    # Not while the arm moves
+    run_moving(c, ("tripod", 0.0, 30))
+    assert c.shape == -1.0
+
+
 def test_rules_still_gate():
     c = rules(still_gate=True)
     for _ in range(20):
@@ -509,9 +535,10 @@ def test_rules_are_checked():
     assert triggers(rules_for(list(GESTURE_SET))) == {"relaxed": {"clench", "point"}, "holding": {"open", "point"}}
     # Sign models get the sign default, no clench; a model without open gets no open rule
     assert triggers(rules_for(["open", "two_point", "little_out", "move_thumb_abd", "notsign", "rest"])) == {
-        "relaxed": {"two_point", "little_out", "move_thumb_abd"}, "holding": {"open", "two_point"}}
+        "relaxed": {"two_point", "little_out", "move_thumb_abd"},
+        "holding": {"open", "two_point", "little_out", "move_thumb_abd"}}
     assert triggers(rules_for(["two_point", "little_out", "rest"])) == {"relaxed": {"two_point", "little_out"},
-                                                                        "holding": {"two_point"}}
+                                                                        "holding": {"two_point", "little_out"}}
 
 
 def test_rules_saved_as_one_list_split_by_action():

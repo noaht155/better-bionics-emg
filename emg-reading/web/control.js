@@ -80,7 +80,7 @@ function ruleHaptic(action) {
   const c = config.haptic_codes;
   if (action === "lock" || action === "unlock") return { pattern: "default" };
   if (action === "release") return { ...c.fade };
-  if (action === "open" || action === "close") return { pattern: "none" };
+  if (["open", "close", "wider", "narrower"].includes(action)) return { pattern: "none" };
   return codeHaptic(c.grips[action] || c.other);
 }
 
@@ -584,7 +584,8 @@ function triggerOptions(current) {
 // Then: the actions, the grips, then the protocol C library by category. A list of our own instead of a dropdown,
 // since a dropdown can't tell which item the mouse is over and the hovered pose is drawn beside the list
 const ACTIONS = { close: "close grip (while it stays on)", open: "open grip (while it stays on)", release: "release (back to choosing)",
-  lock: "lock position (again to unlock, ignores everything else)", unlock: "unlock position" };
+  lock: "lock position (again to unlock, ignores everything else)", unlock: "unlock position",
+  wider: "wider grip (while it stays on, up to 30 % towards open)", narrower: "narrower grip (while it stays on, up to 30 % towards fist)" };
 
 function actionGroups() {
   const groups = [["Actions", Object.entries(ACTIONS)], ["Grips", config.gesture_set.filter((g) => g !== "rest").map((g) => [g, nice(g)])]];
@@ -931,7 +932,7 @@ function drawControl(c, p) {
   const counting = ctl.params.mode === "trigger" || ctl.params.mode === "rules";
   $("ctl-label").innerHTML = !running ? "<small>not running</small>"
     : c.state === "active" && c.locked ? `${nice(c.grip)} ${Math.round(100 * c.closure)} %<small>position locked, only unlock works</small>`
-    : c.state === "active" ? `${nice(c.grip)} ${Math.round(100 * c.closure)} %<small>${ctl.params.still_gate && c.moving ? "arm moving, grip held" : "locked, closure"}</small>`
+    : c.state === "active" ? `${nice(c.grip)} ${Math.round(100 * c.closure)} %<small>${ctl.params.still_gate && c.moving ? "arm moving, grip held" : "locked, closure"}${c.shape ? `, ${Math.round(100 * Math.abs(c.shape))} % ${c.shape > 0 ? "wider" : "narrower"}` : ""}</small>`
     : c.locked ? "relaxed<small>locked, no grip is picked, only unlock works</small>"
     : c.state === "blend" ? `${c.grip ? nice(c.grip) : "relaxed"} ${Math.round(100 * c.closure)} %<small>blending, closest grip and closure</small>`
     : counting ? `relaxed<small>${ctl.params.still_gate && c.moving ? "arm moving, clenches ignored" : c.pulses ? `${c.pulses} clench${c.pulses > 1 ? "es" : ""} so far` : "waiting for a pattern"}</small>`

@@ -2891,6 +2891,13 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   recent: more sessions and band positions matter more than the hum they carry. Hum sessions train since then
   (Noah): `dataset.trainable` is completed only, every saved model lists its hum sessions in `hum_sessions`, the
   model picker shows "N with hum". Ticked by default on the Train tab like any session.
+- Grip shape tweaks (Noah's boss: change a grip slightly with contraction patterns): rules mode has two new holding
+  actions, wider and narrower. While their trigger stays on, the held grip's pose moves up to 30 % of the way towards
+  the open hand or the fist (`SHAPE_SPAN`, full range in 2 s), and stays there until the grip changes. Not while the
+  arm moves. Sign default mapping: thumb out held 0.5 s = wider, little out held 0.5 s = narrower (both free while
+  holding). Saved profiles keep their own mapping, add the two rules on the mapping page.
+- Bug in the morning's gate: in rules mode, holding a grip with the arm moving and a held rule's trigger on (open)
+  raised a KeyError on the counts. Fixed with the shape tweaks, before it was used live.
 
 ## Open
 
@@ -2923,6 +2930,8 @@ Now: control on the signs
 - Blend mode live: calibrate with a short protocol A session first, tune with the live loop (set settings over
   the API, Noah tests). Then log Control runs to a file and a cued live test with scores.
 - Measure false grips per minute in everyday activity, and a "hold to switch" rule.
+- Grip shape tweaks on the arm (2026-11-30): do thumb out and little out read reliably while holding, is 30 % the
+  right span, and per-grip variants (thumb position) if the generic open/fist direction isn't what the boss meant.
 - Arm movement gate on the arm (2026-11-30): carry something while walking and reaching, check no grip changes or
   releases, and that a pick right after stopping isn't held back too long (0.5 s window).
 - Bring latency under 200 ms: shorter windows and vote, at some cost in accuracy.

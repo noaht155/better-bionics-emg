@@ -99,12 +99,13 @@ def buzz(code):
 
 def rule_haptic(action):
     """The pattern a mapping rule's action played before rules had their own: the grip's code for a pose, the fade
-    for release, nothing for open and close (they move the hand, no event), default for lock and unlock."""
+    for release, nothing for open, close, wider and narrower (they move the hand, no event), default for lock and
+    unlock."""
     if action in ("lock", "unlock"):
         return {"pattern": "default"}
     if action == "release":
         return dict(FADE)
-    if action in ("open", "close"):
+    if action in ("open", "close", "wider", "narrower"):
         return {"pattern": "none"}
     return buzz(GRIP_CODES.get(action, OTHER_CODE))
 

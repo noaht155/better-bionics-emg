@@ -798,7 +798,8 @@ class Control:
         s.update(step=s["step"] + 1, state=out["state"], grip=out["grip"], closure=round(out["closure"], 3),
                  effort=round(e, 3), angles=[round(a, 1) for a in out["angles"]],
                  distance=None if distance is None else round(distance, 2), pulses=out.get("pulses"),
-                 locked=out.get("locked", False), moving=moving, grip_effort=round(out["grip_effort"], 3))
+                 locked=out.get("locked", False), moving=moving, grip_effort=round(out["grip_effort"], 3),
+                 shape=round(out.get("shape", 0.0), 2))
         if out["event"]:
             s[out["event"] + "s"] += 1
 

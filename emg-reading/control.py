@@ -39,7 +39,9 @@ rule in a list wins when two fire on one step. Held 0 s acts on the first step t
 closes the hand as in trigger mode. A clench during which a rule's class is on belongs to
 that class, not to the clench count. Lock (Noah, 2026-10-20) freezes the hand: while holding nothing closes, opens,
 switches or releases it, and while relaxed (Noah, 2026-11-20) nothing picks a grip; only the lock rules (lock again
-to undo) and unlock rules of the list the hand is in run.
+to undo) and unlock rules of the list the hand is in run. Wider and narrower (2026-11-30) tweak the held grip's shape
+for as long as their trigger stays on: up to SHAPE_SPAN of the way towards the open hand or the fist, and it stays
+where it was left until the grip changes.
 """
 import math
 
@@ -73,9 +75,16 @@ SIGN_RULES = {"relaxed": [{"trigger": "two_point", "how": "held", "value": 0.4, 
                           {"trigger": "move_thumb_abd", "how": "repeated", "value": 2, "action": "tripod"},
                           {"trigger": "little_out", "how": "repeated", "value": 2, "action": "key"}],
               "holding": [{"trigger": "open", "how": "held", "value": 0.0, "action": "open"},
-                          {"trigger": "two_point", "how": "repeated", "value": 2, "action": "release"}]}
+                          {"trigger": "two_point", "how": "repeated", "value": 2, "action": "release"},
+                          {"trigger": "move_thumb_abd", "how": "held", "value": 0.5, "action": "wider"},
+                          {"trigger": "little_out", "how": "held", "value": 0.5, "action": "narrower"}]}
 SECTIONS = ("relaxed", "holding")
-RULE_ACTIONS = ("close", "open", "release", "lock", "unlock")
+RULE_ACTIONS = ("close", "open", "release", "lock", "unlock", "wider", "narrower")
+# Actions that move the hand while their trigger stays on, no event
+MOVES = ("open", "close", "wider", "narrower")
+# Wider and narrower: the most a grip's shape moves towards the open hand or the fist, and how fast (full range in 2 s)
+SHAPE_SPAN = 0.3
+SHAPE_SPEED = 0.5
 MAX_REPEATS = 6
 MAX_HELD_S = 5.0
 # Trigger mode: grips by number of short clenches, from pinch_clenches up. Fist is the long clench, point comes from
@@ -187,6 +196,7 @@ class Controller:
         self.locked = False
         self.grip = None
         self.closure = 0.0
+        self.shape = 0.0
         self.above = False
         self.onset = 0.0
         self.blocked = False
@@ -417,10 +427,11 @@ class Controller:
                 self.off_t[t] = 0.0
                 rule = held.get(t)
                 # Open and close move the hand from their held time on, a flick that moved it still counts as a repeat
-                long_s = rule and max(rule["value"], FLICK_MAX_S if rule["action"] in ("open", "close") else 0.0)
+                long_s = rule and max(rule["value"], FLICK_MAX_S if rule["action"] in MOVES else 0.0)
                 if not used and ((t == "clench" and class_on) or (rule and run >= long_s - EPS)):
                     used = True
-                    self.counts[t] -= 1
+                    # The arm moving clears the counts while the trigger runs on
+                    self.counts[t] = max(0, self.counts.get(t, 0) - 1)
                     if not (t == "clench" and class_on):
                         events.append(rule)
             else:
@@ -458,8 +469,13 @@ class Controller:
             break
 
         if self.state == "active" and event is None and not self.locked:
-            moving_to = {r["action"] for r in rules if r["action"] in ("open", "close") and on[r["trigger"]]
+            moving_to = {r["action"] for r in rules if r["action"] in MOVES and on[r["trigger"]]
                          and self.run_t.get(r["trigger"], 0.0) >= r["value"] - EPS}
+            if not gated:
+                if "wider" in moving_to:
+                    self.shape = min(1.0, self.shape + SHAPE_SPEED * dt)
+                elif "narrower" in moving_to:
+                    self.shape = max(-1.0, self.shape - SHAPE_SPEED * dt)
             speed = max(effort, p["hold_level"]) * p["gain"] * dt
             if "open" in moving_to:
                 self.closure -= speed
@@ -472,10 +488,11 @@ class Controller:
             self.closure = float(np.clip(self.closure, 0.0, 1.0))
         return {"state": self.state, "grip": self.grip, "closure": self.closure, "angles": self._spring(dt),
                 "event": event, "pulses": self.counts.get("clench", 0), "locked": self.locked, "counted": counted,
+                "shape": self.shape,
                 "haptic": haptic}
 
     def _choose(self, grip):
-        self.state, self.grip, self.closure = "active", grip, 0.0
+        self.state, self.grip, self.closure, self.shape = "active", grip, 0.0, 0.0
         self.flicks, self.pulses, self.point_votes = [], 0, 0
         self.pulse_time, self.pulse_open = 0.0, False
         return "start"
@@ -505,10 +522,15 @@ class Controller:
                 c = max(c, self.closure)
         return float(np.clip(c, 0.0, 1.0))
 
+    def _shaped(self, pose):
+        """The grip's pose with the wider or narrower tweak."""
+        toward = self.poses.get("open" if self.shape > 0 else "fist")
+        return pose if toward is None or self.shape == 0 else pose + abs(self.shape) * SHAPE_SPAN * (toward - pose)
+
     def _spring(self, dt, target=None):
         """Critically damped spring towards the target pose, the same as follow() in web/app.js."""
         if target is None:
-            pose = self.poses[self.grip] if self.grip else self.relaxed
+            pose = self._shaped(self.poses[self.grip]) if self.grip else self.relaxed
             target = self.relaxed + self.closure * (pose - self.relaxed)
         w = self.params["spring_w"]
         if w <= 0:
