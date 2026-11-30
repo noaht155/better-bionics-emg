@@ -719,6 +719,24 @@
     <p id="hap-error" class="error"></p>
     <canvas id="outputs" width="900" height="260"></canvas>
     <pre id="esp-log"></pre>
+    <h2>Motor noise test</h2>
+    <p class="muted">Do the motors show up in the EMG, and only while squeezing? With the band and the motors on as
+      in use, the haptics stopped and the arm resting still, run each task once: relaxed (about 1.5 min), then light
+      and hard squeeze (about 1.5 min each, relax when it says so). Each on block is compared with the same arm with
+      the motors off. Saved in <code>data/motor-noise/</code>.</p>
+    <div class="row narrow">
+      <label>Task <select id="noise-task">
+        <option value="relaxed">Relaxed</option>
+        <option value="light">Light squeeze</option>
+        <option value="hard">Hard squeeze</option>
+      </select></label>
+    </div>
+    <div class="controls"><button id="noise-start" class="primary">Run</button>
+      <button id="noise-stop">Cancel</button></div>
+    <p id="noise-prompt"></p>
+    <div class="bar"><div id="noise-bar"></div></div>
+    <p id="noise-error" class="error"></p>
+    <pre id="noise-result"></pre>
   </section>
 </main>
 

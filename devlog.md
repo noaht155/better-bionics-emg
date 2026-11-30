@@ -2898,6 +2898,11 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   holding). Saved profiles keep their own mapping, add the two rules on the mapping page.
 - Bug in the morning's gate: in rules mode, holding a grip with the arm moving and a held rule's trigger on (open)
   raised a KeyError on the counts. Fixed with the shape tweaks, before it was used live.
+- Motor noise test on the Haptics tab (`motor_noise.py`, `tools.MotorNoise`; Noah: noise from the haptics only at
+  high grip effort, the hand then releases or switches and effort jumps): relaxed (all outputs 25 to 100 %, then
+  each alone), light and hard squeeze (per duty a squeeze held through motors off, on, off, a break between). Per on
+  block: noise added per channel in uV (on minus off in power), on / off ratio, the peak frequency of the rise and
+  its share within 5 Hz (high = a narrow line). Saved in `data/motor-noise/`. Checked on synthetic data only.
 
 ## Open
 
@@ -2998,8 +3003,10 @@ Now: haptics
   XR_ERROR_LAYER_INVALID from xrEndFrame at 15:29 that day (probably the passthrough layer, the app carried on);
   the headset video stays flat but cropped and tilted (Noah dropped it for the 3D view; the tilt measurement in
   Measure the lens was never run); whether the 2D cue sounds fixed the uneven sounds.
-- Motor pickup: run `diagnostics/motor_pickup.py` with the motor band below the pads, relaxed and with a steady
-  clench.
+- Motor noise (2026-11-30): run the Haptics tab's motor noise test, relaxed, light and hard. Noise relaxed at
+  100 % means electrical pickup: subtract the noise for the running duty from effort, and record rest and signs
+  with the motors on hard for training. Noise only while squeezing means the motors shake the pads: fix the
+  mounting first. A narrow line in either case: a notch at that frequency (filter change, retrain).
 - Haptics: decide on LRAs vs coin motors. LRAs need an AC drive at their resonance (about 170 to 235 Hz), which is
   inside the 40 to 200 Hz EMG band, so check for motor pickup in the EMG either way.
 

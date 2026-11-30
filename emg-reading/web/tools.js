@@ -358,6 +358,19 @@ $("hap-start").addEventListener("click", () => postShowing("/api/haptics/start",
 $("hap-stop").addEventListener("click", () => postShowing("/api/haptics/stop", undefined, "hap-error"));
 $("esp-test").addEventListener("click", () => postShowing("/api/esp32/test", linkBody(), "hap-error"));
 
+$("noise-start").addEventListener("click", () => postShowing("/api/motor-noise",
+  { task: $("noise-task").value, ...linkBody() }, "noise-error"));
+$("noise-stop").addEventListener("click", () => postShowing("/api/motor-noise/stop", undefined, "noise-error"));
+
+function drawMotorNoise(t) {
+  $("noise-start").disabled = t.running || !!state.session;
+  $("noise-stop").disabled = !t.running;
+  $("noise-prompt").textContent = t.running && t.prompt ? `${t.prompt}${t.countdown ? `  ${t.countdown}...` : ""}` : "";
+  progress("noise-bar", t);
+  if (t.error) $("noise-error").textContent = t.error;
+  $("noise-result").textContent = (t.lines || []).join("\n");
+}
+
 function drawOutputs(h) {
   const { ctx, w, h: hgt } = sharpen($("outputs"));
   ctx.clearRect(0, 0, w, hgt);
@@ -1041,6 +1054,7 @@ function drawTools() {
   progress("rtt-bar", t.round_trip);
   drawDelayTool(t.flash, "flash");
   drawHum(t.hum);
+  drawMotorNoise(t.motor_noise);
   const jobs = trainOnHub() ? hubJobs || IDLE_JOBS : t;
   drawTrain(jobs.trainer);
   drawPredictor(t.predictor);

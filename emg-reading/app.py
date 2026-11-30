@@ -173,6 +173,12 @@ class HumTestSettings(BaseModel):
     seconds: float = Field(60, ge=5, le=120)
 
 
+class MotorNoiseSettings(BaseModel):
+    task: str
+    port: str | None = None
+    wifi: str | None = None
+
+
 class CalibrationSettings(BaseModel):
     seconds: float = Field(ge=2, le=30)
     car: bool
@@ -865,6 +871,19 @@ def make_app(recorder, band, camera, tools, lan=True, serving=False):
             tools.hum.start(settings.label, settings.seconds)
         except ValueError as e:
             refuse(e)
+        return {"ok": True}
+
+    @app.post("/api/motor-noise")
+    def motor_noise_start(settings: MotorNoiseSettings):
+        try:
+            tools.motor_noise.start(settings.task, settings.port, settings.wifi)
+        except ValueError as e:
+            refuse(e)
+        return {"ok": True}
+
+    @app.post("/api/motor-noise/stop")
+    def motor_noise_stop():
+        tools.motor_noise.stop()
         return {"ok": True}
 
     @app.post("/api/hum-test/stop")

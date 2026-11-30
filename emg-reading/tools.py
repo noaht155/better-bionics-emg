@@ -27,6 +27,7 @@ import devices
 import hub
 import hum_test
 import mac_wifi
+import motor_noise
 from control import DEFAULT_RULES, DEFAULTS, STILL_S, Controller, check_rules, movement, split_rules, still_limit
 from cursor import DEFAULTS as CURSOR_DEFAULTS, LEVEL_SCALE as CURSOR_LEVEL_SCALE, Cursor
 from esp32_link import Esp32, Esp32Error, self_test
@@ -596,6 +597,78 @@ class OutputTest(Tool):
                 self_test(board, self.state["lines"].append)
         finally:
             self.esp_lock.release()
+
+
+class MotorNoise(Tool):
+    """Motor noise test (Haptics tab): runs motor_noise.schedule on the ESP32 while the band records, then saves
+    and analyses it. Needs the haptics stopped, they share the ESP32."""
+
+    def __init__(self, recorder, esp_lock):
+        super().__init__()
+        self.recorder = recorder
+        self.esp_lock = esp_lock
+        self._stop = threading.Event()
+
+    def start(self, task, port, wifi):
+        if task not in motor_noise.TASKS:
+            raise ValueError(f"unknown task {task}")
+        if self.recorder.session is not None:
+            raise ValueError("a session is recording")
+        if not self.recorder.band.connected:
+            raise ValueError("armband not connected")
+        if not self.esp_lock.acquire(blocking=False):
+            raise ValueError("stop the haptics first")
+        self._stop.clear()
+        try:
+            self._launch(self._run, task, port, wifi)
+        except ValueError:
+            self.esp_lock.release()
+            raise
+
+    def stop(self):
+        self._stop.set()
+
+    def _run(self, task, port, wifi):
+        try:
+            with Esp32(port, wifi) as esp:
+                esp.off()
+                self._blocks(task, esp)
+        finally:
+            self.esp_lock.release()
+
+    def _blocks(self, task, esp):
+        blocks = motor_noise.schedule(task)
+        for n in range(COUNTDOWN_S, 0, -1):
+            self.state.update(prompt=f"Starting, {motor_noise.TASKS[task]} when asked", countdown=n)
+            if self._stop.wait(1):
+                break
+        total = sum(b[2] for b in blocks)
+        self.state.update(countdown=None, until=time.time() + total, total=total)
+        band = self.recorder.band
+        chunks, marks, count = [], [], 0
+        for name, duties, seconds, arm in blocks:
+            start, end = count, time.time() + seconds
+            while not self._stop.is_set() and (left := end - time.time()) > 0:
+                what = "SQUEEZE" + (" HARD" if task == "hard" else "") if arm == "squeeze" else "relax"
+                motors = "motors off" if not any(duties) else f"motors {name}"
+                self.state["prompt"] = f"{what}, {motors}, {left:.0f} s"
+                # The watchdog (2 s) turns the outputs off without a new command
+                esp.set_outputs(duties)
+                chunk = self.recorder.capture(min(0.5, left), self._stop)
+                chunks.append(chunk)
+                count += chunk.shape[1]
+            marks.append({"name": name, "duties": duties, "arm": arm, "sample0": start, "sample1": count})
+            if self._stop.is_set():
+                break
+        esp.off()
+        self.state.update(prompt=None, until=None)
+        if self._stop.is_set():
+            self.state["lines"] = ["cancelled, nothing saved"]
+            return
+        if count < total * band.rate / 2:
+            raise SystemExit(f"only {count} samples arrived, check the connection")
+        folder = motor_noise.save(task, np.hstack(chunks), marks, band.rows, band.rate, band.channels)
+        self.state["lines"] = motor_noise.analyse(folder)
 
 
 class Predictor(Tool):
@@ -1533,6 +1606,7 @@ class Tools:
         self.hum = HumTest(recorder)
         self.haptics = Haptics(recorder, esp_lock)
         self.test = OutputTest(esp_lock)
+        self.motor_noise = MotorNoise(recorder, esp_lock)
         self.predictor = Predictor(recorder)
         self.control = Control(recorder, self.haptics)
         self.contact = Contact(self.predictor, self.control)
@@ -1567,7 +1641,7 @@ class Tools:
         now = time.time()
         out = {}
         for name in ("check", "wifi", "calibration", "haptics", "test", "predictor", "trainer", "network", "control",
-                     "cursor", "sync", "backup", "sync_watch", "round_trip", "flash", "hum",
+                     "cursor", "sync", "backup", "sync_watch", "round_trip", "flash", "hum", "motor_noise",
                      "hub_calibration", "contact"):
             state = dict(getattr(self, name).state)
             if state.get("until"):
