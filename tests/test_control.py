@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 import ml  # noqa: F401
-from control import Controller, movement, still_limit
+from control import Controller, check_rules, movement, still_limit
 from haptics import FADE, SWEEP, buzz
 from gestures import GESTURE_SET, GESTURES
 from hand_angles import JOINTS
@@ -536,7 +536,7 @@ def test_rules_are_checked():
     # Sign models get the sign default, no clench; a model without open gets no open rule
     assert triggers(rules_for(["open", "two_point", "little_out", "move_thumb_abd", "notsign", "rest"])) == {
         "relaxed": {"two_point", "little_out", "move_thumb_abd"},
-        "holding": {"open", "two_point", "little_out", "move_thumb_abd"}}
+        "holding": {"two_point", "little_out", "move_thumb_abd"}}
     assert triggers(rules_for(["two_point", "little_out", "rest"])) == {"relaxed": {"two_point", "little_out"},
                                                                         "holding": {"two_point", "little_out"}}
 
@@ -750,32 +750,39 @@ def signs_mapping(**params):
     return c
 
 
-def test_sign_rules_the_hold_that_picks_a_grip_does_not_tweak_it():
+def two_flicks(sign):
+    return [(sign, 0.0, 4), ("rest", 0.0, 4), (sign, 0.0, 4), ("rest", 0.0, 20)]
+
+
+def test_sign_rules_are_protocol_f_default():
     c = signs_mapping()
-    # Thumb out held picks pinch at 0.5 s, held on for 3 s more it must not widen the pinch
-    assert sign_run(c, ("move_thumb_abd", 0.0, 70)) == ["start"] and c.grip == "pinch"
-    assert c.shape == 0.0
-    # Let go and hold it again: now it widens
-    sign_run(c, ("rest", 0.0, 6), ("move_thumb_abd", 0.0, 30))
-    assert c.grip == "pinch" and c.shape > 0
-
-
-def test_sign_rules_double_flick_picks_tripod_without_pinch_first():
+    assert sign_run(c, ("two_point", 0.0, 12), ("rest", 0.0, 6)) == ["start"] and c.grip == "point"
     c = signs_mapping()
-    assert sign_run(c, ("move_thumb_abd", 0.0, 4), ("rest", 0.0, 4), ("move_thumb_abd", 0.0, 4),
-                    ("rest", 0.0, 20)) == ["start"] and c.grip == "tripod" and c.shape == 0.0
+    assert sign_run(c, *two_flicks("two_point")) == ["start"] and c.grip == "tripod"
+    c = signs_mapping()
+    assert sign_run(c, *two_flicks("little_out")) == ["start"] and c.grip == "key"
+    c = signs_mapping()
+    assert sign_run(c, *two_flicks("move_thumb_abd")) == ["lock"] and c.locked
+    with pytest.raises(ValueError):
+        check_rules({"relaxed": [{"trigger": "notsign", "how": "held", "value": 0.5, "action": "fist"}]}, POSES)
 
 
-def test_sign_rules_short_flicks_while_holding_dont_tweak_or_release():
+def test_sign_rules_wider_and_lock_share_thumb_out():
     c = signs_mapping()
     sign_run(c, ("little_out", 0.0, 12), ("rest", 0.0, 6))
-    assert c.grip == "fist"
-    # Flicks shorter than the 0.5 s held time: no shape change, no release
-    for sign in ("move_thumb_abd", "little_out"):
-        assert sign_run(c, (sign, 0.0, 6), ("rest", 0.0, 20)) == [] and c.shape == 0.0 and c.grip == "fist"
+    # A long thumb hold widens, one flick after it isn't a double, nothing locks
+    assert sign_run(c, ("move_thumb_abd", 0.0, 30), ("rest", 0.0, 4), ("move_thumb_abd", 0.0, 4),
+                    ("rest", 0.0, 20)) == [] and c.shape > 0 and not c.locked
+    # Two flicks lock and don't widen (each under the 0.5 s held time)
+    shape = c.shape
+    assert sign_run(c, *two_flicks("move_thumb_abd")) == ["lock"] and c.locked and c.shape == shape
+    # Locked, holding thumb out doesn't widen
+    sign_run(c, ("move_thumb_abd", 0.0, 30), ("rest", 0.0, 20))
+    assert c.shape == shape
+    assert sign_run(c, *two_flicks("move_thumb_abd")) == ["unlock"]
 
 
-def test_sign_rules_tweak_does_not_close_the_hand_and_release_keeps_working():
+def test_sign_rules_tweak_does_not_close_and_release_still_works():
     c = signs_mapping()
     sign_run(c, ("little_out", 0.0, 12), ("rest", 0.0, 6))
     sign_run(c, ("rest", 0.5, 10))
@@ -783,32 +790,18 @@ def test_sign_rules_tweak_does_not_close_the_hand_and_release_keeps_working():
     # Effort while thumb out is on belongs to the sign, the closure stays
     sign_run(c, ("move_thumb_abd", 0.9, 30))
     assert c.closure == closure and c.shape > 0
-    shape = c.shape
-    # The double two point releases, and the shape is gone with the grip
-    assert sign_run(c, ("rest", 0.0, 6), ("two_point", 0.0, 4), ("rest", 0.0, 4), ("two_point", 0.0, 4),
-                    ("rest", 0.0, 20)) == ["release"] and shape > 0
+    assert sign_run(c, ("rest", 0.0, 6), *two_flicks("two_point")) == ["release"]
     assert sign_run(c, ("little_out", 0.0, 12)) == ["start"] and c.shape == 0.0
 
 
-def test_sign_rules_open_after_a_tweak_opens_and_keeps_the_shape():
+def test_sign_rules_open_close_after_a_tweak_keep_the_shape():
     c = signs_mapping()
-    sign_run(c, ("little_out", 0.0, 12), ("rest", 0.6, 20))
-    sign_run(c, ("rest", 0.0, 6), ("little_out", 0.0, 30))
+    sign_run(c, ("little_out", 0.0, 12), ("rest", 0.0, 6), ("little_out", 0.0, 20), ("rest", 0.0, 6),
+             ("move_thumb_abd", 0.0, 30), ("rest", 0.0, 6))
     shape, closure = c.shape, c.closure
-    assert shape < 0
-    sign_run(c, ("rest", 0.0, 6), ("open", 0.3, 10))
+    assert shape > 0 and closure > 0
+    sign_run(c, ("two_point", 0.3, 10))
     assert c.closure < closure and c.shape == shape and c.grip == "fist"
-
-
-def test_sign_rules_lock_freezes_the_shape():
-    c = signs_mapping()
-    c.set_rules({"relaxed": [{"trigger": "little_out", "how": "held", "value": 0.5, "action": "fist"}],
-                 "holding": [{"trigger": "two_point", "how": "held", "value": 0.5, "action": "lock"},
-                             {"trigger": "move_thumb_abd", "how": "held", "value": 0.5, "action": "wider"}]})
-    sign_run(c, ("little_out", 0.0, 12), ("rest", 0.0, 6))
-    assert sign_run(c, ("two_point", 0.0, 12)) == ["lock"]
-    sign_run(c, ("rest", 0.0, 6), ("move_thumb_abd", 0.0, 30))
-    assert c.shape == 0.0
 
 
 def test_sign_rules_moving_drops_picks_flicks_and_tweaks_and_nothing_fires_late():
@@ -821,24 +814,13 @@ def test_sign_rules_moving_drops_picks_flicks_and_tweaks_and_nothing_fires_late(
     # One two point flick while moving and one after it isn't a double
     sign_run(c, ("two_point", 0.0, 4), ("rest", 0.0, 4), moving=True)
     assert sign_run(c, ("two_point", 0.0, 4), ("rest", 0.0, 20)) == [] and c.grip == "fist"
+    # No lock and no widening while moving
+    assert sign_run(c, *two_flicks("move_thumb_abd"), moving=True) == [] and not c.locked
     sign_run(c, ("move_thumb_abd", 0.0, 30), moving=True)
     assert c.shape == 0.0
-    # Opening still works while moving
-    sign_run(c, ("rest", 0.6, 20))
+    # Close and open still work while moving
+    sign_run(c, ("rest", 0.0, 6), ("little_out", 0.0, 20), moving=True)
     closure = c.closure
-    sign_run(c, ("open", 0.3, 10), moving=True)
+    assert closure > 0
+    sign_run(c, ("rest", 0.0, 6), ("two_point", 0.3, 10), moving=True)
     assert c.closure < closure and c.grip == "fist"
-
-
-def test_sign_rules_long_hold_is_not_a_repeat_on_the_same_sign():
-    c = signs_mapping()
-    c.set_rules({"relaxed": [{"trigger": "little_out", "how": "held", "value": 0.5, "action": "fist"}],
-                 "holding": [{"trigger": "move_thumb_abd", "how": "held", "value": 0.5, "action": "wider"},
-                             {"trigger": "move_thumb_abd", "how": "repeated", "value": 2, "action": "tripod"}]})
-    sign_run(c, ("little_out", 0.0, 12), ("rest", 0.0, 6))
-    # A long hold (wider) then one flick: not two repeats
-    assert sign_run(c, ("move_thumb_abd", 0.0, 30), ("rest", 0.0, 4), ("move_thumb_abd", 0.0, 4),
-                    ("rest", 0.0, 20)) == [] and c.grip == "fist" and c.shape > 0
-    # Two flicks switch to tripod, the shape starts again from the grip's own pose
-    assert sign_run(c, ("move_thumb_abd", 0.0, 4), ("rest", 0.0, 4), ("move_thumb_abd", 0.0, 4),
-                    ("rest", 0.0, 20)) == ["start"] and c.grip == "tripod" and c.shape == 0.0

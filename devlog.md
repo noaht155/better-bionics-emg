@@ -2907,6 +2907,11 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   every trigger on while moving has to go off first, except held open, close, wider and narrower while holding,
   which keep working. Left: thumb out and little out are the pair the model confuses most (devlog 2026-11-27), and
   they now mean wider and narrower as well as pinch and fist, so a stale calibration nudges the shape the wrong way.
+- Sign default mapping is now Noah's saved `protocol-f-default` with its haptics (the Control tab's default for
+  sign models), plus thumb out held 0.5 s = wider while holding; no narrower by default, little out is already
+  close. Wrist bends (notsign) can't trigger any rule (Noah: the hand is for transradial amputees), refused in
+  `check_rules`; the mapping page never offered them. Thumb out shares wider (held) and lock (two flicks): a long
+  hold isn't counted as a flick, two flicks lock without widening, locked it doesn't widen (tested).
 - Motor noise test on the Haptics tab (`motor_noise.py`, `tools.MotorNoise`; Noah: noise from the haptics only at
   high grip effort, the hand then releases or switches and effort jumps): relaxed (all outputs 25 to 100 %, then
   each alone), light and hard squeeze (per duty a squeeze held through motors off, on, off, a break between). Per on

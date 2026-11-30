@@ -69,15 +69,29 @@ DEFAULT_RULES = {"relaxed": [{"trigger": "clench", "how": "held", "value": 0.7, 
                              {"trigger": "point", "how": "held", "value": 0.4, "action": "point"}],
                  "holding": [{"trigger": "open", "how": "held", "value": 0.0, "action": "open"},
                              {"trigger": "point", "how": "repeated", "value": 2, "action": "release"}]}
-SIGN_RULES = {"relaxed": [{"trigger": "two_point", "how": "held", "value": 0.4, "action": "point"},
-                          {"trigger": "little_out", "how": "held", "value": 0.5, "action": "fist"},
-                          {"trigger": "move_thumb_abd", "how": "held", "value": 0.5, "action": "pinch"},
-                          {"trigger": "move_thumb_abd", "how": "repeated", "value": 2, "action": "tripod"},
-                          {"trigger": "little_out", "how": "repeated", "value": 2, "action": "key"}],
-              "holding": [{"trigger": "open", "how": "held", "value": 0.0, "action": "open"},
-                          {"trigger": "two_point", "how": "repeated", "value": 2, "action": "release"},
-                          {"trigger": "move_thumb_abd", "how": "held", "value": 0.5, "action": "wider"},
-                          {"trigger": "little_out", "how": "held", "value": 0.5, "action": "narrower"}]}
+# The sign default is Noah's saved protocol-f-default mapping with its haptics (2026-11-30), plus thumb out held to
+# widen the held grip. Wrist bends (notsign) never trigger anything: the hand is for transradial amputees (Noah)
+_ONE, _TWO = [[300, 150]], [[300, 150], [300, 150]]
+_LOCK = {"pattern": "sweep", "direction": "round", "step_ms": 50, "rounds": 1, "strength": 100}
+SIGN_RULES = {"relaxed": [{"trigger": "two_point", "how": "held", "value": 0.4, "action": "point",
+                           "haptic": {"pattern": "buzz", "pulses": _ONE, "strength": 100}},
+                          {"trigger": "two_point", "how": "repeated", "value": 2, "action": "tripod",
+                           "haptic": {"pattern": "buzz", "pulses": _TWO, "strength": 100}},
+                          {"trigger": "little_out", "how": "held", "value": 0.5, "action": "fist",
+                           "haptic": {"pattern": "buzz", "pulses": _ONE, "strength": 100}},
+                          {"trigger": "little_out", "how": "repeated", "value": 2, "action": "key",
+                           "haptic": {"pattern": "buzz", "pulses": _TWO, "strength": 100}},
+                          {"trigger": "move_thumb_abd", "how": "repeated", "value": 2, "action": "lock", "haptic": _LOCK}],
+              "holding": [{"trigger": "two_point", "how": "repeated", "value": 2, "action": "release",
+                           "haptic": {"pattern": "fade", "ms": 600, "end": 40, "strength": 100}},
+                          {"trigger": "two_point", "how": "held", "value": 0.0, "action": "open",
+                           "haptic": {"pattern": "none"}},
+                          {"trigger": "little_out", "how": "held", "value": 0.0, "action": "close",
+                           "haptic": {"pattern": "none"}},
+                          {"trigger": "move_thumb_abd", "how": "repeated", "value": 2, "action": "lock", "haptic": _LOCK},
+                          {"trigger": "move_thumb_abd", "how": "held", "value": 0.5, "action": "wider",
+                           "haptic": {"pattern": "none"}}]}
+NO_TRIGGER = "notsign"
 SECTIONS = ("relaxed", "holding")
 RULE_ACTIONS = ("close", "open", "release", "lock", "unlock", "wider", "narrower")
 # Actions that move the hand while their trigger stays on, no event
@@ -139,6 +153,8 @@ def _check_list(rules, poses):
     for r in rules:
         if not r["trigger"]:
             raise ValueError("every rule needs a trigger")
+        if r["trigger"] == NO_TRIGGER:
+            raise ValueError("wrist bends can't trigger anything")
         if r["how"] not in ("held", "repeated"):
             raise ValueError(f"{r['how']}: a rule is held or repeated")
         if r["action"] not in RULE_ACTIONS and r["action"] not in poses:
