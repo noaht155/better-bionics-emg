@@ -19,8 +19,9 @@ three are key; point wins vote_n steps is point. Then squeezing closes the hand 
 opens it, relaxing holds it. Two flicks of release_with (point by default) within double_s go back to choosing; with
 open, opening part way and releasing shared one signal (Noah, live). A pulse during which open or the release class
 wins is never a clench, and after a release point can't pick a grip until it has dropped out.
-Two options against grips picked during arm activity (both off by default): still_gate ignores clenches and point
-while the arm moves (accelerometer, see movement), and pinch_clenches 2 moves pinch, tripod and key to 2, 3 and 4
+Two options against grips picked during arm activity: still_gate (on by default since 2026-11-30, every mode)
+freezes grip changes while the arm moves (accelerometer or gyro, see movement): no pick, switch or release, while
+closing and opening still follow effort. pinch_clenches 2 moves pinch, tripod and key to 2, 3 and 4
 clenches, since most false picks were a single clench. Replayed on the protocol D activities at clench level 0.3:
 14.9 false picks per minute, 5.4 with the gate, 6.1 with 2 clenches, 1.0 with both (diagnostics/trigger_gates.py).
 
@@ -56,7 +57,7 @@ DEFAULTS = {"threshold": 0.7, "vote_n": 8, "start_level": 0.02, "onset_s": 3.0, 
             "release_level": 0.03, "release_s": 1.5, "max_distance": 6.0, "spring_w": 12,
             "mode": "lock", "smooth_s": 0.25, "lock_s": 0.5,
             "pulse_level": 0.2, "long_s": 0.7, "gap_s": 0.6, "double_s": 1.0, "release_with": "point",
-            "still_gate": False, "pinch_clenches": 1}
+            "still_gate": True, "pinch_clenches": 1}
 # Rules mode: a mapping is two lists, the rules used while relaxed (no grip) and while holding one. The grip default is trigger mode's defaults written as rules; sign models get their own (Noah,
 # 2026-10-19), since E and F have no clench (rules_for)
 DEFAULT_RULES = {"relaxed": [{"trigger": "clench", "how": "held", "value": 0.7, "action": "fist"},
@@ -80,8 +81,8 @@ MAX_HELD_S = 5.0
 # Trigger mode: grips by number of short clenches, from pinch_clenches up. Fist is the long clench, point comes from
 # the classifier
 TRIGGER_GRIPS = ["pinch", "tripod", "key"]
-# The arm counts as moving when the accelerometer's spread over the last STILL_S is above the limit taken from a
-# calibration session's holds (still_limit)
+# The arm counts as moving when the accelerometer's or the gyro's spread over the last STILL_S is above its limit
+# taken from a calibration session's holds (still_limit)
 STILL_S = 0.5
 STILL_MARGIN = 1.5
 # The release class has to drop out this long between two flicks, so a one window flicker isn't a second flick
@@ -145,7 +146,8 @@ def _check_list(rules, poses):
 
 
 def movement(accel):
-    """Spread of the accelerometer over a window: the three axes' standard deviations summed. accel: 3 x samples."""
+    """Spread of the accelerometer (or gyro) over a window: the three axes' standard deviations summed.
+    accel: 3 x samples."""
     return float(np.asarray(accel).std(axis=1).sum())
 
 
@@ -201,7 +203,7 @@ class Controller:
         self.v = np.zeros_like(self.x)
 
     def step(self, probs, effort, dt=0.05, distance=None, moving=False):
-        """moving: the arm moves (movement() above still_limit()), only used by trigger mode's still_gate. The output's
+        """moving: the arm moves (movement() above still_limit()), used by still_gate. The output's
         grip_effort is the highest effort since the grip started, 0 without a grip: what the hand squeezes with, so a
         grasp keeps its force when the arm relaxes, like the closure does (Noah, 2026-11-20)."""
         out = self._step(probs, effort, dt, distance, moving)
@@ -216,13 +218,14 @@ class Controller:
         if p["max_distance"] > 0 and distance is not None and distance > p["max_distance"]:
             probs = {"rest": 1.0}
         if p["mode"] == "blend":
-            return self._blend(probs, effort, dt)
+            return self._blend(probs, effort, dt, moving)
         if p["mode"] == "trigger":
             return self._trigger(probs, effort, dt, moving)
         if p["mode"] == "rules":
             return self._rules(probs, effort, dt, moving)
         prob = lambda g: float(probs.get(g, 0.0))
         event = None
+        gated = p["still_gate"] and moving
 
         above = effort >= p["start_level"]
         if above and not self.above:
@@ -237,7 +240,7 @@ class Controller:
 
         if self.state == "idle":
             candidate = max((g for g in self.grips if g != "rest"), key=prob)
-            if above and not self.blocked and prob(candidate) >= p["threshold"]:
+            if above and not self.blocked and not gated and prob(candidate) >= p["threshold"]:
                 self.votes = self.votes + 1 if candidate == self.candidate else 1
                 self.candidate = candidate
             else:
@@ -254,7 +257,9 @@ class Controller:
                     self.closure = self._closure(effort, dt) if p["closure_mode"] == "position" else 0.0
         else:
             self.closure = self._closure(effort, dt)
-            if self._released(probs, effort, dt):
+            if gated:
+                self.open_votes, self.class_votes, self.rest_time = 0, 0, 0.0
+            elif self._released(probs, effort, dt):
                 self.state, self.grip, self.closure, event = "idle", None, 0.0, "release"
                 self.blocked = True
                 self.candidate, self.votes = None, 0
@@ -264,9 +269,11 @@ class Controller:
         return {"state": self.state, "grip": self.grip, "closure": self.closure, "angles": self._spring(dt),
                 "event": event}
 
-    def _blend(self, probs, effort, dt):
+    def _blend(self, probs, effort, dt, moving=False):
         p = self.params
-        a = dt / (p["smooth_s"] + dt) if p["smooth_s"] > 0 else 1.0
+        gated = p["still_gate"] and moving
+        # Moving, the mix stays where it is
+        a = 0.0 if gated else dt / (p["smooth_s"] + dt) if p["smooth_s"] > 0 else 1.0
         for g in self.grips:
             self.smooth[g] += a * (float(probs.get(g, 0.0)) - self.smooth[g])
         hand = {g: v for g, v in self.smooth.items() if g != "rest"}
@@ -274,12 +281,15 @@ class Controller:
         event = None
 
         if self.state == "active":
-            if self._released(probs, effort, dt):
+            if gated:
+                self.open_votes, self.class_votes, self.rest_time = 0, 0, 0.0
+            elif self._released(probs, effort, dt):
                 self.state, self.grip, event = "blend", None, "release"
                 self.leader, self.lead_time = None, 0.0
         else:
             self.state = "blend"
-            self.lead_time = self.lead_time + dt if leader == self.leader and hand[leader] >= p["threshold"] else 0.0
+            held = leader == self.leader and hand[leader] >= p["threshold"] and not gated
+            self.lead_time = self.lead_time + dt if held else 0.0
             self.leader = leader
             if p["lock_s"] > 0 and self.lead_time >= p["lock_s"] - EPS and effort >= p["start_level"]:
                 self.state, self.grip, event = "active", leader, "start"
@@ -308,7 +318,10 @@ class Controller:
         open_on = float(probs.get("open", 0.0)) >= p["threshold"]
         point_on = float(probs.get("point", 0.0)) >= p["threshold"]
         flick_on = point_on if p["release_with"] == "point" else open_on
-        if flick_on and not self.flick_was_on and self.flick_off >= FLICK_GAP_S - EPS:
+        gated = p["still_gate"] and moving
+        if gated:
+            self.flicks = []
+        elif flick_on and not self.flick_was_on and self.flick_off >= FLICK_GAP_S - EPS:
             self.flicks = [t for t in self.flicks if self.clock - t <= p["double_s"] + EPS] + [self.clock]
         self.flick_off = 0.0 if flick_on else self.flick_off + dt
         self.flick_was_on = flick_on
@@ -332,7 +345,6 @@ class Controller:
             self.closure = float(np.clip(self.closure, 0.0, 1.0))
         else:
             up = effort >= p["pulse_level"]
-            gated = p["still_gate"] and moving
             self.point_blocked = self.point_blocked and point_on
             point = point_on and up and not self.point_blocked and not gated
             self.point_votes = self.point_votes + 1 if point else 0
@@ -377,7 +389,9 @@ class Controller:
               for t in {r["trigger"] for s in SECTIONS for r in self.rules[s]} if t != "clench"}
         class_on = any(on.values())
         on["clench"] = effort >= p["pulse_level"]
-        gated = p["still_gate"] and moving and self.state == "idle"
+        gated = p["still_gate"] and moving
+        # Holding, the triggers keep timing so open and close still move the hand, only the events are dropped
+        relaxed_gate = gated and self.state == "idle"
         held = {r["trigger"]: r for r in rules if r["how"] == "held"}
         events = []
         counted = False
@@ -387,7 +401,7 @@ class Controller:
                 if on[t]:
                     continue
                 self.stuck.discard(t)
-            now = on[t] and not gated
+            now = on[t] and not relaxed_gate
             run, used = self.run_t.get(t, 0.0), self.used.get(t, False)
             if now:
                 if run == 0:
@@ -420,6 +434,8 @@ class Controller:
             self.run_t[t], self.used[t] = run, used
 
         event, haptic = None, "auto"
+        if gated:
+            events, self.counts = [], {}
         # Two rules firing on the same step: the higher one in the list wins
         events.sort(key=lambda r: next(i for i, x in enumerate(rules) if x is r))
         for r in events:

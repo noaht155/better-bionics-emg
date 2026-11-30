@@ -722,17 +722,20 @@ class Control:
         self.state = {"params": self.params, "rules": self.rules}
         self._controller = None
         self._ranges = None
-        self._still = float("inf")
+        self._still = self._still_gyro = float("inf")
         self._map = None
 
     def prepare(self, session):
         """Effort levels from the session the model trained on, the same levels the haptics take, and from its held
-        cues how much the accelerometer moves with the arm still (trigger mode's still_gate)."""
+        cues how much the accelerometer and gyro move with the arm still (still_gate)."""
         self._ranges = calibrate.session_ranges(session, self.recorder.band.channels)
         data = load_session(session)
-        self._still = still_limit(data["accel"], [(s["sample0"], s["sample1"]) for s in segments(data["events"])
-                                                  if s["kind"] == "hold" and s["sample1"] and not s["bad"]],
-                                  data["meta"]["rate"])
+        holds = [(s["sample0"], s["sample1"]) for s in segments(data["events"])
+                 if s["kind"] == "hold" and s["sample1"] and not s["bad"]]
+        rate = data["meta"]["rate"]
+        self._still = still_limit(data["accel"], holds, rate)
+        gyro = data["meta"]["rows"].get("gyro")
+        self._still_gyro = still_limit(data["board"][gyro], holds, rate) if gyro else float("inf")
         self._controller = Controller(self.params, GESTURE_SET, POSES)
         self._controller.set_rules(self.rules)
         self._map = None
@@ -756,7 +759,7 @@ class Control:
     def prepare_sim(self):
         """No session: effort and arm movement come from the page (Predictor.simulate)."""
         self._ranges = None
-        self._still = float("inf")
+        self._still = self._still_gyro = float("inf")
         self._controller = Controller(self.params, GESTURE_SET, POSES)
         self._controller.set_rules(self.rules)
         self._map = None
@@ -771,7 +774,10 @@ class Control:
         n = self.recorder.env_len
         band = self.recorder.band
         e = effort(emg[:, -n:], filtered[:, -n:], band.channels, self._ranges, True)
-        moving = movement(self.recorder.accel_window(int(STILL_S * band.rate))) > self._still
+        n = int(STILL_S * band.rate)
+        gyro = self.recorder.gyro_window(n)
+        moving = (movement(self.recorder.accel_window(n)) > self._still
+                  or (gyro.shape[1] > 1 and movement(gyro) > self._still_gyro))
         self.advance(probs, e, dt, distance, moving)
 
     def advance(self, probs, e, dt, distance=None, moving=False):

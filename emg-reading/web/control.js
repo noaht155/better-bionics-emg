@@ -13,7 +13,7 @@ const CONTROL_PARAMS = [
   { key: "release_with", modes: ["trigger"], label: "Release with", options: ["point", "open"], help: "two flicks of this gesture go back to picking a grip. point keeps the open hand for opening only" },
   { key: "pinch_clenches", modes: ["trigger"], label: "Pinch clenches", min: 1, max: 2, step: 1, help: "clenches for pinch, tripod and key are this, +1 and +2. 2 means a single clench picks nothing, most false picks were single clenches" },
   { key: "double_s", modes: ["trigger"], label: "Double flick s", min: 0.3, max: 2, step: 0.05, help: "two flicks within this time go back to picking a grip" },
-  { key: "still_gate", modes: ["trigger", "rules"], label: "Arm still only", help: "clenches and classes only pick while the arm is still (accelerometer, limit from the model's session). Cut false picks during arm activity by about 2.5x in the replay" },
+  { key: "still_gate", modes: ["lock", "blend", "trigger", "rules"], label: "Arm still only", help: "no grip is picked, switched or released while the arm moves (accelerometer or gyro, limits from the model's session); closing and opening still follow effort. Cut false picks during arm activity by about 2.5x in the replay" },
   { key: "smooth_s", modes: ["blend"], label: "Smoothing s", min: 0, max: 1.5, step: 0.05, help: "how long the grip probabilities are averaged over, longer is steadier but slower to change shape" },
   { key: "lock_s", modes: ["blend"], label: "Lock after s", min: 0, max: 2, step: 0.05, help: "one grip above the threshold this long locks the shape, 0 never locks" },
   { key: "threshold", label: "Threshold", min: 0, max: 0.99, step: 0.01, help: "probability at which a class counts (a vote, or a rule's class being on)" },
@@ -931,7 +931,7 @@ function drawControl(c, p) {
   const counting = ctl.params.mode === "trigger" || ctl.params.mode === "rules";
   $("ctl-label").innerHTML = !running ? "<small>not running</small>"
     : c.state === "active" && c.locked ? `${nice(c.grip)} ${Math.round(100 * c.closure)} %<small>position locked, only unlock works</small>`
-    : c.state === "active" ? `${nice(c.grip)} ${Math.round(100 * c.closure)} %<small>locked, closure</small>`
+    : c.state === "active" ? `${nice(c.grip)} ${Math.round(100 * c.closure)} %<small>${ctl.params.still_gate && c.moving ? "arm moving, grip held" : "locked, closure"}</small>`
     : c.locked ? "relaxed<small>locked, no grip is picked, only unlock works</small>"
     : c.state === "blend" ? `${c.grip ? nice(c.grip) : "relaxed"} ${Math.round(100 * c.closure)} %<small>blending, closest grip and closure</small>`
     : counting ? `relaxed<small>${ctl.params.still_gate && c.moving ? "arm moving, clenches ignored" : c.pulses ? `${c.pulses} clench${c.pulses > 1 ? "es" : ""} so far` : "waiting for a pattern"}</small>`

@@ -2866,6 +2866,16 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   ends). The headset now logs `[finish]` lines saying why it shows or waits. Cue sounds came out uneven: they
   were 3D sounds at the head's centre, now plain 2D (`Sounds`, one AudioSource).
 
+## 2026-11-30: arm movement gate, hum sessions in training
+
+- Arm movement gate (Noah: a moving arm means no grip change): `still_gate` now works in every Control mode and is
+  on by default. While the arm moves no grip is picked, switched or released (rules mode drops every rule event while
+  holding, open and close still move the hand); closing and opening on effort carry on. Moving is the accelerometer
+  or the gyro spread over 0.5 s above its limit from the model's session (99th percentile of the holds x 1.5;
+  2026-11-27_130442: accel 0.16, gyro 105 deg/s). Gyro and accelerometer both update at 50 Hz. On the two D sessions
+  the accelerometer alone flags walk, reach up, arm raise and shake 75 to 97 % of windows, held grips under 1 %; the
+  gyro adds 0 to 10 points (wrist turn, wave). Seated F holds: gyro p95 15 to 60 deg/s, D activities 100 to 540.
+
 ## Open
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
@@ -2898,6 +2908,8 @@ Now: control on the signs
 - Blend mode live: calibrate with a short protocol A session first, tune with the live loop (set settings over
   the API, Noah tests). Then log Control runs to a file and a cued live test with scores.
 - Measure false grips per minute in everyday activity, and a "hold to switch" rule.
+- Arm movement gate on the arm (2026-11-30): carry something while walking and reaching, check no grip changes or
+  releases, and that a pick right after stopping isn't held back too long (0.5 s window).
 - Bring latency under 200 ms: shorter windows and vote, at some cost in accuracy.
 
 Now: `ml/` foundations

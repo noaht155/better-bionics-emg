@@ -339,6 +339,32 @@ def test_trigger_still_gate_ignores_clenches_while_moving():
     assert run(c, ("rest", 0.0, 2), SHORT, PAUSE, GAP) == ["start"] and c.grip == "pinch"
 
 
+def run_moving(c, *parts):
+    events = []
+    for grip, effort, steps in parts:
+        for _ in range(steps):
+            event = c.step(probs(grip), effort, moving=True)["event"]
+            if event:
+                events.append(event)
+    return events
+
+
+@pytest.mark.parametrize("mode", ["lock", "blend", "trigger", "rules"])
+def test_still_gate_freezes_grip_changes_in_every_mode(mode):
+    pick = [("fist", 0.5, 30)]
+    letting_go = [("rest", 0.0, 40), ("point", 0.0, 3), ("rest", 0.0, 4), ("point", 0.0, 3), ("rest", 0.0, 40)]
+    c = make(mode=mode)
+    assert run_moving(c, *pick) == [] and c.grip is None
+    assert run(c, ("rest", 0.0, 20), *pick) == ["start"] and c.grip == "fist"
+    closure = c.closure
+    run_moving(c, ("fist", 0.9, 10))
+    assert c.closure > closure
+    assert run_moving(c, *letting_go) == [] and c.grip == "fist"
+    assert "release" in run(c, *letting_go)
+    c = make(mode=mode, still_gate=False)
+    assert run_moving(c, *pick) == ["start"]
+
+
 def test_trigger_pinch_clenches_moves_the_count():
     for count, grip in ((1, None), (2, "pinch"), (3, "tripod"), (4, "key"), (5, None)):
         c = make(mode="trigger", pinch_clenches=2)
