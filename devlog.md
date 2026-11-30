@@ -2928,6 +2928,14 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   each alone), light and hard squeeze (per duty a squeeze held through motors off, on, off, a break between). Per on
   block: noise added per channel in uV (on minus off in power), on / off ratio, the peak frequency of the rise and
   its share within 5 Hz (high = a narrow line). Saved in `data/motor-noise/`. Checked on synthetic data only.
+- Sign network tweaks on the data we have (`diagnostics/signs/small_wins.py`, local): trained on the 13 completed F
+  sessions not tested on, scored on the benchmark and 11-27_130442, 3 seeds. Balanced % calibrated on 2 rounds /
+  round 1 alone (wrong signs at the threshold):
+  - 20 epochs (current) 97.0 / 96.9 (1.2 / 0.9); 5 epochs 96.7 / 95.8; 40 epochs 96.9 / 97.1. 20 stays.
+  - Average of 3 seeds: same as one network. Not worth 3x the compute.
+  - Calibration rate 3e-3 instead of 1e-2: 97.0 / 97.7 (1.1 / 0.5), up on all 4 sessions on round 1. 150 steps did
+    the same, 600 steps, 3e-2 and the sign layer alone were worse. Calibration now uses 3e-3.
+  - Uncalibrated 89.6 %: calibration is still worth 7 points.
 
 ## Open
 

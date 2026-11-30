@@ -272,7 +272,9 @@ def calibrate_sign_windows(model, x, labels):
     tuned = list(model.transform.parameters()) + list(model.grip_head.parameters())
     for p in tuned:
         p.requires_grad_(True)
-    return fit_signs(model, xt, yt, tuned, 1e-2, CALIBRATION_STEPS)
+    # 3e-3, not 1e-2: on round 1 alone it gained 0.8 points and halved the wrong signs, the same on 2 rounds
+    # (diagnostics/signs/small_wins.py, 2026-11-30)
+    return fit_signs(model, xt, yt, tuned, 3e-3, CALIBRATION_STEPS)
 
 
 def main():
