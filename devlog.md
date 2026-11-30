@@ -2875,6 +2875,21 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   2026-11-27_130442: accel 0.16, gyro 105 deg/s). Gyro and accelerometer both update at 50 Hz. On the two D sessions
   the accelerometer alone flags walk, reach up, arm raise and shake 75 to 97 % of windows, held grips under 1 %; the
   gyro adds 0 to 10 points (wrist turn, wave). Seated F holds: gyro p95 15 to 60 deg/s, D activities 100 to 540.
+- Hum sessions in training (`diagnostics/robust/hum_training.py`, local): 6 completed F sessions with hum let through
+  (11-16 to 11-27, all quick) against 8 clean training sessions. Each model fit on clean only and on clean plus hum
+  (each hum session left out of its own fit), scored on the benchmark, the newest clean session (11-27_130442, in
+  neither fit) and the hum sessions. Balanced %, clean / +hum:
+
+  | | sign net, none | sign net, calibrated | LDA, none |
+  |---|---|---|---|
+  | benchmark | 79.1 / 88.7 | 94.3 / 97.4 | 73.6 / 71.3 |
+  | recent clean | 86.8 / 94.5 | 95.6 / 96.1 | 74.6 / 83.8 |
+  | hum sessions | 71.3 / 88.1 | 96.5 / 96.8 | 63.6 / 69.2 |
+
+  Sign net 3 seeds (seed noise about 0.6). Calibrated LDA refits on the session alone, so it doesn't change. The hum
+  sessions help the network everywhere, the October benchmark too (+3.1 calibrated), so it isn't only that they are
+  recent: more sessions and band positions matter more than the hum they carry. Not yet changed in
+  `dataset.trainable`, waiting on Noah.
 
 ## Open
 
@@ -2888,9 +2903,8 @@ Now: control on the signs
   connecting. `diagnostics/motor_pickup.py` already runs the motors in timed blocks against the band. Still to do: hum with the motors running, and a
   small battery supply for the motors to see if ch 0 and 1 drop to their unplugged 40 and 22 uV.
 - Hum on ch 3: the hub can't be opened (Noah). Check how the ch 3 and 5 pads sit in the socket, then recheck hum.
-- Hum sessions in training: only one so far (`104008`, quick, 311 s, against about 5000 s of clean F data), too
-  little to show an effect over seed noise (about 0.6 points). Once there are 3 or more full F sessions with hum,
-  train with and without them and score the clean benchmark and the hummy sessions.
+- Hum sessions in training: tested 2026-11-30, they help the sign network (+3.1 calibrated on the benchmark). Decide
+  whether `dataset.trainable` lets hum-passed sessions train (Noah), then retrain the app's sign network.
 - Mapping page: a held pose rule at 0 s silently cancels repeated rules on the same trigger, `check_rules` lets it
   through (open and close no longer do since `FLICK_MAX_S`).
 - Sign network (in `ml/` with calibration since 2026-10-19; calibrated score flat from 1 training session on, see the
