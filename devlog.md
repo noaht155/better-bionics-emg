@@ -2936,6 +2936,18 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   - Calibration rate 3e-3 instead of 1e-2: 97.0 / 97.7 (1.1 / 0.5), up on all 4 sessions on round 1. 150 steps did
     the same, 600 steps, 3e-2 and the sign layer alone were worse. Calibration now uses 3e-3.
   - Uncalibrated 89.6 %: calibration is still worth 7 points.
+- False events in rules mode (`diagnostics/signs/rules_replay.py`, local): the real controller with the sign
+  default mapping over each sign and wrist cue from round 2 on of the 4 test sessions above (to the next cue, rest
+  included), fresh controller per cue, relaxed and holding a fist, network calibrated on round 1. Before: 95 % of
+  two_point and little_out cues picked the right grip, 2.5 false events per minute relaxed, 1.7 holding. Most were a
+  single thumb out hold read as two flicks (lock): relaxed has no held rule on thumb out, so a long hold with a dip
+  counted as two flicks. Two fixes:
+  - A class on for longer than a flick (0.4 s) counts as a hold even without a held rule.
+  - `rules_smooth_s` (Control tab, rules mode, 0.05 s): the probabilities are averaged before the rules read them.
+    Longer cut a bit more (0.1 s: 0.6 / 0.5) but needs flicks over about 0.2 s.
+  After both: 97.5 % right picks, 0.6 false events per minute relaxed, 0.5 holding, picks 0.05 s later. Replay
+  only, check on the arm that quick double flicks still register. The benchmark's open cues were left out: the
+  network has no open since open left the F sessions, so they all read as thumb out.
 
 ## Open
 

@@ -59,7 +59,7 @@ DEFAULTS = {"threshold": 0.7, "vote_n": 8, "start_level": 0.02, "onset_s": 3.0, 
             "release_level": 0.03, "release_s": 1.5, "max_distance": 6.0, "spring_w": 12,
             "mode": "lock", "smooth_s": 0.25, "lock_s": 0.5,
             "pulse_level": 0.2, "long_s": 0.7, "gap_s": 0.6, "double_s": 1.0, "release_with": "point",
-            "still_gate": True, "pinch_clenches": 1}
+            "still_gate": True, "pinch_clenches": 1, "rules_smooth_s": 0.05}
 # Rules mode: a mapping is two lists, the rules used while relaxed (no grip) and while holding one. The grip default is trigger mode's defaults written as rules; sign models get their own (Noah,
 # 2026-10-19), since E and F have no clench (rules_for)
 DEFAULT_RULES = {"relaxed": [{"trigger": "clench", "how": "held", "value": 0.7, "action": "fist"},
@@ -227,6 +227,7 @@ class Controller:
         self.open_votes, self.class_votes, self.rest_time = 0, 0, 0.0
         self.smooth = {g: 0.0 for g in self.grips}
         self.smooth["rest"] = 1.0
+        self.rule_probs = {}
         self.leader, self.lead_time = None, 0.0
         self.clock, self.flicks, self.flick_was_on, self.flick_off = 0.0, [], False, FLICK_GAP_S
         self.pulse_time, self.pulse_open, self.pulses, self.gap, self.point_votes = 0.0, False, 0, 0.0, 0
@@ -413,6 +414,12 @@ class Controller:
         # Only the list of the state the hand is in counts and times; a class counts as on over both lists, so a
         # sign held while holding still isn't taken for squeezing
         rules = self.rules["relaxed" if self.state == "idle" else "holding"]
+        # A short average stops a brief partial drop in a held sign from splitting it into two flicks
+        a = dt / (p["rules_smooth_s"] + dt) if p["rules_smooth_s"] > 0 else 1.0
+        for g in set(probs) | set(self.rule_probs):
+            v, old = float(probs.get(g, 0.0)), self.rule_probs.get(g)
+            self.rule_probs[g] = v if old is None else old + a * (v - old)
+        probs = self.rule_probs
         if self.locked:
             rules = [r for r in rules if r["action"] in ("lock", "unlock")]
         else:
@@ -466,6 +473,11 @@ class Controller:
                     self.counts[t] = max(0, self.counts.get(t, 0) - 1)
                     if not (t == "clench" and class_on):
                         events.append(rule)
+                # A class on longer than a flick is a hold even without a held rule, so a dip in a long hold isn't
+                # taken for a second flick (a thumb out hold locked the hand 11 times in diagnostics/signs/rules_replay.py)
+                if not used and not rule and t != "clench" and run >= FLICK_MAX_S - EPS:
+                    used = True
+                    self.counts[t] = max(0, self.counts.get(t, 0) - 1)
             else:
                 self.off_t[t] = self.off_t.get(t, 0.0) + dt
                 # A class has to stay off a little to end an episode, so a one window drop isn't a second flick

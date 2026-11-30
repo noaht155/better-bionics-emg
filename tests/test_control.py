@@ -19,7 +19,7 @@ def probs(grip, p=0.9):
 
 # Fixed here so the tests don't move when the tuned defaults change
 BASE = {"threshold": 0.8, "vote_n": 3, "start_level": 0.15, "onset_s": 0.6, "release_mode": "either",
-        "release_level": 0.08, "release_s": 0.5, "spring_w": 0}
+        "release_level": 0.08, "release_s": 0.5, "spring_w": 0, "rules_smooth_s": 0.0}
 
 
 def make(**params):
@@ -752,6 +752,27 @@ def signs_mapping(**params):
 
 def two_flicks(sign):
     return [(sign, 0.0, 4), ("rest", 0.0, 4), (sign, 0.0, 4), ("rest", 0.0, 20)]
+
+
+def test_sign_rules_long_hold_with_a_dip_is_not_two_flicks():
+    # A long thumb out hold with a one window drop isn't a double flick, two real flicks still lock
+    c = signs_mapping()
+    assert sign_run(c, ("move_thumb_abd", 0.0, 20), ("rest", 0.0, 4), ("move_thumb_abd", 0.0, 20),
+                    ("rest", 0.0, 20)) == [] and not c.locked
+    assert sign_run(c, *two_flicks("move_thumb_abd")) == ["lock"]
+
+
+def test_rules_smoothing_fills_a_short_partial_drop():
+    c = signs_mapping(rules_smooth_s=0.05, threshold=0.7)
+    on, dip, off = ({s: 0.02 for s in SIGNS} for _ in range(3))
+    on["move_thumb_abd"], dip["move_thumb_abd"] = 0.95, 0.6
+    flick = [on] * 4 + [dip] * 3 + [on] * 4 + [off] * 20
+    assert [e for p in flick if (e := c.step(p, 0.0)["event"])] == []
+    c = signs_mapping(rules_smooth_s=0.0, threshold=0.7)
+    assert [e for p in flick if (e := c.step(p, 0.0)["event"])] == ["lock"]
+    # Two real flicks of 0.2 s still lock with it
+    c = signs_mapping(rules_smooth_s=0.05, threshold=0.7)
+    assert [e for p in [on] * 4 + [off] * 4 + [on] * 4 + [off] * 20 if (e := c.step(p, 0.0)["event"])] == ["lock"]
 
 
 def test_held_0_s_event_with_a_repeat_on_the_same_trigger_is_refused():

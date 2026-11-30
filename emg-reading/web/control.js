@@ -15,6 +15,7 @@ const CONTROL_PARAMS = [
   { key: "double_s", modes: ["trigger"], label: "Double flick s", min: 0.3, max: 2, step: 0.05, help: "two flicks within this time go back to picking a grip" },
   { key: "still_gate", modes: ["lock", "blend", "trigger", "rules"], label: "Arm still only", help: "no grip is picked, switched or released while the arm moves (accelerometer or gyro, limits from the model's session); closing and opening still follow effort. Cut false picks during arm activity by about 2.5x in the replay" },
   { key: "smooth_s", modes: ["blend"], label: "Smoothing s", min: 0, max: 1.5, step: 0.05, help: "how long the grip probabilities are averaged over, longer is steadier but slower to change shape" },
+  { key: "rules_smooth_s", modes: ["rules"], label: "Smoothing s", min: 0, max: 0.5, step: 0.05, help: "how long the class probabilities are averaged over before the rules read them; 0.05 halved false locks and releases in the replay, longer also swallows quick flicks" },
   { key: "lock_s", modes: ["blend"], label: "Lock after s", min: 0, max: 2, step: 0.05, help: "one grip above the threshold this long locks the shape, 0 never locks" },
   { key: "threshold", label: "Threshold", min: 0, max: 0.99, step: 0.01, help: "probability at which a class counts (a vote, or a rule's class being on)" },
   { key: "vote_n", modes: ["lock", "trigger"], label: "Votes", min: 1, max: 15, step: 1, help: "steps in a row (50 ms each) the same grip has to win to start" },
