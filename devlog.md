@@ -2968,6 +2968,11 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   up; then `adb reverse tcp:8000` set up and the app (`com.betterbionics.contact`) is installed. Next time the
   prompt doesn't show, start with the Developer Mode toggle. The ports still look loose: use a good data cable
   pushed fully in.
+- First session on another person (2026-11-30_234229_dani, 2 rounds, some hum and loose placement, 3 of 45 cues bad).
+  Signs only 1.3 to 1.5 times rest on ch 0 to 2, raw 60 Hz up to 87 % of the power before the filter. Sign network
+  trained without it (same setup as the benchmark): uncalibrated balanced 50.2 % (Noah's sessions 79 to 95 %),
+  calibrated on round 1 and tested on round 2: 96.6 %, wrong signs 1.3 % (Noah 96.4 to 98.9 %, wrong 0.3 to 1.0 %).
+  So a new person needs the quick calibration, and after it is close to Noah. One test round only, rough number.
 
 ## Open
 
