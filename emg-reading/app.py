@@ -1024,10 +1024,9 @@ def make_app(recorder, band, camera, tools, lan=True, serving=False):
     def quick_calibration(choice: QuickCalibration):
         """Calibrates the newest base network on a quick calibration session (end card of the Record tab): the
         general network for grips, the newest sign network for a protocol F session. A device with a hub runs it
-        on the hub's GPU and downloads the result (tools.HubCalibration); with the hub out of reach (a Mac on the
-        armband's WiFi, a clinic without internet) it calibrates here, the session goes up with the next sync."""
+        on the hub's GPU and downloads the result (tools.HubCalibration)."""
         folder = session_folder(choice.session)
-        if not serving and hub.load().get("url") and hub.reachable():
+        if not serving and hub.load().get("url"):
             try:
                 tools.hub_calibration.start(folder.name)
             except ValueError as e:
