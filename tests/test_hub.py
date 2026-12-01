@@ -425,3 +425,47 @@ def test_quick_calibration_runs_on_the_hub(tmp_path, monkeypatch):
     client.theirs[NAME] = {"board.f64": 1}
     job._wrap(job._run, NAME)
     assert job.state["error"] == f"the hub has a different session called {NAME}"
+
+
+def test_mac_on_the_armband_wifi_leaves_it_for_the_hub_and_comes_back(monkeypatch):
+    """On the band's network the Mac can't reach the hub: the calibration closes the stream, leaves the band, waits
+    for the hub, calibrates there, then joins the band again and reopens the stream, also when the calibration
+    failed. Not on the band (or not a Mac), nothing about the WiFi changes."""
+    from types import SimpleNamespace
+    steps = []
+    monkeypatch.setattr(tools.sys, "platform", "darwin")
+    monkeypatch.setattr(tools, "HUB_REACH_S", 0)
+    net = {"now": "Mindrove_ARB_1"}
+    monkeypatch.setattr(tools.mac_wifi, "device", lambda: "en0")
+    monkeypatch.setattr(tools.mac_wifi, "current", lambda dev: net["now"])
+    monkeypatch.setattr(tools.mac_wifi, "forget", lambda dev: steps.append("forget"))
+    monkeypatch.setattr(tools.mac_wifi, "join", lambda dev, name, pw: steps.append(f"join {name}"))
+    monkeypatch.setattr(tools.mac_wifi, "wait_for_address", lambda dev: "192.168.4.2")
+
+    class Client:
+        def request(self, method, path, **kwargs):
+            steps.append(path)
+    monkeypatch.setattr(hub, "client", Client)
+    band = SimpleNamespace(source="armband", close=lambda: steps.append("close"))
+    wifi = SimpleNamespace(recorder=SimpleNamespace(band=band, session=None), state={"lines": ["Streaming"]},
+                           _reopen=lambda lines: steps.append("reopen"))
+    job = tools.HubCalibration(FakeSync(), wifi)
+    monkeypatch.setattr(job, "_calibrate", lambda name: steps.append("calibrate"))
+    job._wrap(job._run, NAME)
+    assert job.state["error"] is None
+    assert steps == ["close", "forget", "/api/hub/hello", "calibrate", "join Mindrove_ARB_1", "reopen"]
+    assert job.state["lines"][-1] == "Streaming"
+
+    def fail(name):
+        steps.append("calibrate")
+        raise RuntimeError("on the hub: out of memory")
+    monkeypatch.setattr(job, "_calibrate", fail)
+    steps.clear()
+    job._wrap(job._run, NAME)
+    assert job.state["error"] == "on the hub: out of memory" and steps[-2:] == ["join Mindrove_ARB_1", "reopen"]
+
+    net["now"] = "home"
+    monkeypatch.setattr(job, "_calibrate", lambda name: steps.append("calibrate"))
+    steps.clear()
+    job._wrap(job._run, NAME)
+    assert steps == ["calibrate"]

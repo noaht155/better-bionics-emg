@@ -86,6 +86,8 @@ SYNC_BUSY_CHECK_S = 2
 SYNC_TIMEOUT_S = 5
 # How often a quick calibration on the hub checks on the hub's job
 HUB_POLL_S = 1.0
+# A Mac that has just left the armband's WiFi needs a while to rejoin its home network and Tailscale
+HUB_REACH_S = 45
 
 
 class Tool:
@@ -1434,11 +1436,18 @@ class Sync(Tool):
 class HubCalibration(Tool):
     """A device's quick calibration, run on the hub's GPU: sends the session if the hub doesn't have it yet (through
     Sync, so it never goes up twice at once with auto send), starts the calibration there, follows the hub's job
-    and downloads the calibrated network. Its state has the same fields the page reads from NetworkJob."""
+    and downloads the calibrated network. Its state has the same fields the page reads from NetworkJob.
 
-    def __init__(self, sync):
+    The Mac has one WiFi adapter, so on the armband's network it can't reach the hub. There it leaves the band's
+    network for the calibration and comes back after (Noah, 2026-12-01: record, calibrate and Control without
+    switching WiFi by hand): the stream is closed, the band forgotten so the Mac falls back to its home network
+    (mac_wifi.forget), and once the calibration is done or has failed the band is joined again and the stream
+    reopened (ArmbandWifi)."""
+
+    def __init__(self, sync, wifi=None):
         super().__init__()
         self.sync = sync
+        self.wifi = wifi
 
     def start(self, name):
         self._launch(self._run, name)
@@ -1447,9 +1456,60 @@ class HubCalibration(Tool):
         while self.sync.state["running"]:
             time.sleep(HUB_POLL_S)
 
+    def _band_network(self):
+        """The armband network this Mac is on and streams from, else None."""
+        if sys.platform != "darwin" or self.wifi is None or self.wifi.recorder.band.source != "armband":
+            return None
+        now = mac_wifi.current(mac_wifi.device())
+        return now if now and now.startswith(mac_wifi.ARMBAND_PREFIX) else None
+
+    def _leave_band(self, band_net):
+        if self.wifi.recorder.session is not None:
+            raise ValueError("a session is recording, the stream would drop")
+        self.state["lines"] = [f"Leaving {band_net} for the hub"]
+        self.wifi.recorder.band.close()
+        mac_wifi.forget(mac_wifi.device())
+        until = time.time() + HUB_REACH_S
+        while True:
+            try:
+                hub.client().request("GET", "/api/hub/hello", timeout=5)
+                return
+            except (hub.HubError, OSError):
+                if time.time() > until:
+                    raise RuntimeError(f"left {band_net} but the hub is still out of reach after {HUB_REACH_S} s, "
+                                       "is the Mac back on the home WiFi with Tailscale on?")
+                time.sleep(1)
+
+    def _back_to_band(self, band_net):
+        """Joins the band's network again and reopens the stream; what went wrong, else None."""
+        lines = self.state.get("lines", []) + [f"Back to {band_net}"]
+        self.state["lines"] = lines
+        try:
+            dev = mac_wifi.device()
+            mac_wifi.join(dev, band_net, mac_wifi.ARMBAND_PASSWORD)
+            mac_wifi.wait_for_address(dev)
+            self.wifi._reopen([])
+            self.state["lines"] = lines + self.wifi.state["lines"][-1:]
+            return None
+        except Exception as e:
+            problem = f"couldn't get back on {band_net} ({e}), press Connect armband WiFi on System"
+            self.state["lines"] = lines + [problem]
+            return problem
+
     def _run(self, name):
         now = time.time()
         self.state.update(job="calibrate", lines=[], result=None, started=now, last_line=now, progress={"share": None})
+        band_net = self._band_network()
+        try:
+            if band_net:
+                self._leave_band(band_net)
+            self._calibrate(name)
+        finally:
+            back = self._back_to_band(band_net) if band_net else None
+        if back:
+            raise RuntimeError(f"calibrated, but {back}")
+
+    def _calibrate(self, name):
         client = hub.client()
         mine = hub.ended_sessions(DATA_DIR).get(name)
         if mine is None:
@@ -1619,7 +1679,7 @@ class Tools:
         self.trainer = Trainer(self.predictor)
         self.network = NetworkJob()
         self.sync = Sync()
-        self.hub_calibration = HubCalibration(self.sync)
+        self.hub_calibration = HubCalibration(self.sync, self.wifi)
         self.backup = Backup()
         self.sync_watch = SyncWatch(recorder, self.sync, self.backup)
         self.recorder = recorder

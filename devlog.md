@@ -2988,6 +2988,12 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
 - Motors can be switched off on the Haptics tab (per computer, `models/haptic_outputs.json`), they then stay at 0 in
   every haptics mode. The relaxed motor noise test now ends by naming the motors that alone add more than the
   motors-off noise on a channel: 0, 1 and 3 today, switched off until the wiring is fixed.
+- Quick calibration from the Mac on the armband's WiFi switches the WiFi by itself (Noah: calibrate on the desktop,
+  no switching by hand): closes the stream, forgets the band so the Mac goes back to its home network, waits up to
+  45 s for the hub, calibrates there and downloads the network, then joins the band again and reopens the stream
+  (`tools.HubCalibration`). It goes back to the band also when the calibration fails. A first try calibrated on the
+  Mac when the hub was out of reach; reverted, Noah wants the desktop to calibrate. The desktop's Tailscale was
+  stopped (Mac couldn't reach the hub), started again; it has to run for this.
 
 ## Open
 
@@ -3104,8 +3110,8 @@ Small items
 - Backup: Proton Drive upload checked (Noah, 2026-10-22). Before the handoff, move the backup to the lab's
   storage (Sync > Backup folder).
 - Hub: per-person consent before other people record.
-- Quick calibration from the Mac on the hub (works, 16 s): try it after a real quick session, and decide how to
-  reach the hub while the Mac is on the armband's WiFi (second network adapter or phone tethering over USB, or calibrate between).
+- Quick calibration from the Mac on the hub with the automatic WiFi switch (2026-12-01): try it with the armband
+  after a real quick session, and time the round trip.
 - Arm animation for cues: the forearm and wrist are drawn for the wrist cues since 2026-10-19. Still missing: the
   upper arm (D's arm raise, reach, lean), the forearm lying along the table in the table posture, and the wrist
   movements left out of protocol C.
