@@ -44,6 +44,8 @@ CHUNK = 4 * 1024 * 1024
 # Opening a connection to a hub out of reach (the Mac on the armband's WiFi) fails after this, whatever the request's
 # own timeout for the answer
 CONNECT_TIMEOUT_S = 5
+# Quick calibration only asks whether the hub is there before falling back to this computer, so it waits less
+REACH_TIMEOUT_S = 2
 # The Train tab's requests, which a device may also send to the hub
 TRAIN_PATHS = {"/api/sessions", "/api/models", "/api/networks", "/api/train", "/api/network/run",
                "/api/network/stop", "/api/network/quick"}
@@ -382,6 +384,20 @@ class Hub:
             self.download({"kind": "session", "name": name, "file": file}, folder / file, sizes[file], digest,
                           progress)
         folder.rename(Path(data_dir) / name)
+
+
+def reachable(timeout=REACH_TIMEOUT_S):
+    """Whether a device can open a connection to its hub. A Mac on the armband's WiFi can't (one WiFi adapter, no
+    Tailscale there), and neither can a laptop at a clinic without internet."""
+    parts = urlsplit(load().get("url") or "")
+    if not parts.hostname:
+        return False
+    try:
+        socket.create_connection((parts.hostname, parts.port or (443 if parts.scheme == "https" else 80)),
+                                 timeout).close()
+        return True
+    except OSError:
+        return False
 
 
 def client():

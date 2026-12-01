@@ -425,3 +425,22 @@ def test_quick_calibration_runs_on_the_hub(tmp_path, monkeypatch):
     client.theirs[NAME] = {"board.f64": 1}
     job._wrap(job._run, NAME)
     assert job.state["error"] == f"the hub has a different session called {NAME}"
+
+
+def test_quick_calibration_falls_back_when_the_hub_is_out_of_reach(tmp_path, monkeypatch):
+    """A Mac on the armband's WiFi can't reach the hub: reachable() says so within a couple of seconds, which sends
+    quick calibration (/api/network/quick) to the device's own calibration instead of failing."""
+    import socket
+    import time
+    monkeypatch.setattr(hub, "HUB_FILE", tmp_path / "hub.json")
+    assert not hub.reachable()
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen()
+    port = server.getsockname()[1]
+    hub.save({"url": f"http://127.0.0.1:{port}", "token": "t"})
+    assert hub.reachable()
+    server.close()
+    t = time.time()
+    assert not hub.reachable()
+    assert time.time() - t < hub.REACH_TIMEOUT_S + 1

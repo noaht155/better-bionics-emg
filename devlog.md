@@ -2988,6 +2988,10 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
 - Motors can be switched off on the Haptics tab (per computer, `models/haptic_outputs.json`), they then stay at 0 in
   every haptics mode. The relaxed motor noise test now ends by naming the motors that alone add more than the
   motors-off noise on a channel: 0, 1 and 3 today, switched off until the wiring is fixed.
+- The Mac can't reach the hub on the armband's WiFi, so quick calibration on a device now checks the hub first (2 s
+  connect, `hub.reachable`) and calibrates on the device when it's out of reach, no WiFi switching between record,
+  calibrate and Control. The session goes to the hub with the next sync on the home network. Needs the sign network
+  on the device: copied to the Mac today (base and the 12-01 sign network). Desktop Tailscale was stopped, started.
 
 ## Open
 
@@ -3104,8 +3108,8 @@ Small items
 - Backup: Proton Drive upload checked (Noah, 2026-10-22). Before the handoff, move the backup to the lab's
   storage (Sync > Backup folder).
 - Hub: per-person consent before other people record.
-- Quick calibration from the Mac on the hub (works, 16 s): try it after a real quick session, and decide how to
-  reach the hub while the Mac is on the armband's WiFi (second network adapter or phone tethering over USB, or calibrate between).
+- Quick calibration from the Mac on the hub (works, 16 s): try it after a real quick session. Out of reach (armband
+  WiFi) it now calibrates on the Mac; time that on the Mac's CPU.
 - Arm animation for cues: the forearm and wrist are drawn for the wrist cues since 2026-10-19. Still missing: the
   upper arm (D's arm raise, reach, lean), the forearm lying along the table in the table posture, and the wrist
   movements left out of protocol C.
