@@ -2979,6 +2979,12 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   have given a few.
 - Live sign network retrained with Dani included (Noah: train on every session for now):
   `ringnet_2026-11-05_140756_signs_2026-12-01_140615.pt`, 15 sessions (benchmark left out as always), 20 epochs.
+- Motor noise test, relaxed (`data/motor-noise/2026-12-01_153840_relaxed`): all outputs on add 10 to 22 uV on ch 0
+  and 1 after the live filter, 3 to 8 uV on the rest (rest is about 8 uV). Output 0 is the worst (26 uV on ch 1),
+  1, 3, 5 moderate, 2, 4, 6 nothing. Raw mains at 55 to 65 Hz doesn't rise with the motors on, the added power is a
+  broad hump from 50 to 70 Hz (about 60 % of it) with some up to 110 Hz, not a line. A wider notch would cut the
+  middle of the EMG band, so it can't be filtered out; the fix is in the wiring or power of the motors.
+  Light and hard squeeze tasks not run (Noah: squeezing kicks up noise even relaxed, so they say little).
 
 ## Open
 
