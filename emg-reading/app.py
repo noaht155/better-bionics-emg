@@ -218,6 +218,12 @@ class Threshold(BaseModel):
     value: float = Field(ge=0, le=1)
 
 
+class SurfaceProfile(BaseModel):
+    """One surface's pulse rate, see haptics.SURFACE_DEFAULTS. Profiles and tries saved before 2026-11-23 also have
+    off and strength, which are dropped."""
+    hz: float = Field(ge=0.5, le=10)
+
+
 class ControlParams(BaseModel):
     """control.Controller's parameters, see control.py."""
     threshold: float = Field(ge=0, le=1)
@@ -253,12 +259,6 @@ class ControlParams(BaseModel):
     haptic_full_force: float = Field(HAPTIC_DEFAULTS["haptic_full_force"], ge=1, le=200)
     surfaces: dict[Literal["slippery", "smooth", "normal", "rough"], SurfaceProfile] = Field(
         default_factory=lambda: copy.deepcopy(HAPTIC_DEFAULTS["surfaces"]))
-
-
-class SurfaceProfile(BaseModel):
-    """One surface's pulse rate, see haptics.SURFACE_DEFAULTS. Profiles and tries saved before 2026-11-23 also have
-    off and strength, which are dropped."""
-    hz: float = Field(ge=0.5, le=10)
 
 
 class SurfaceTry(BaseModel):
