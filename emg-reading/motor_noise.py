@@ -58,7 +58,8 @@ def save(task, board, blocks, rows, rate, channels):
 
 def analyse(folder):
     """Lines for the page: per on block the added noise per channel (uV, RMS of on minus off in power), the on / off
-    ratio, the frequency where power rose most and how much of the rise sits within LINE_HZ of it."""
+    ratio, the frequency where power rose most and how much of the rise sits within LINE_HZ of it. Last, the motors that
+    alone add more than the motors-off noise on some channel, to switch off."""
     folder = Path(folder)
     meta = json.loads((folder / "blocks.json").read_text())
     board = np.load(folder / "board.npy")
@@ -69,6 +70,7 @@ def analyse(folder):
     power = lambda b: np.mean(part(b) ** 2, axis=1)
     blocks = meta["blocks"]
     lines = [f"{folder.name}: {TASKS[meta['task']]}. Per channel {' '.join(str(c) for c in meta['channels'])}"]
+    noisy = []
     for i, b in enumerate(blocks):
         if b["name"] in ("off", "break"):
             continue
@@ -85,4 +87,9 @@ def analyse(folder):
         lines.append(f"{b['name']:7s} added uV " + " ".join(f"{v:5.1f}" for v in added)
                      + f" | off {np.sqrt(p_off).mean():5.1f} uV, x{np.median(np.sqrt(p_on / p_off)):.2f}"
                      + f" | peak {peak:.0f} Hz, {100 * line:.0f} % within {LINE_HZ:g} Hz")
+        if b["name"].startswith("out ") and added.max() > np.sqrt(p_off).mean():
+            noisy.append(int(b["name"][4:]))
+    if noisy:
+        lines.append(f"Motors {', '.join(map(str, noisy))} alone add more than the band's own noise on a channel: "
+                     "switch them off above until the wiring is fixed")
     return lines

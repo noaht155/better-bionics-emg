@@ -2985,6 +2985,9 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   broad hump from 50 to 70 Hz (about 60 % of it) with some up to 110 Hz, not a line. A wider notch would cut the
   middle of the EMG band, so it can't be filtered out; the fix is in the wiring or power of the motors.
   Light and hard squeeze tasks not run (Noah: squeezing kicks up noise even relaxed, so they say little).
+- Motors can be switched off on the Haptics tab (per computer, `models/haptic_outputs.json`), they then stay at 0 in
+  every haptics mode. The relaxed motor noise test now ends by naming the motors that alone add more than the
+  motors-off noise on a channel: 0, 1 and 3 today, switched off until the wiring is fixed.
 
 ## Open
 
