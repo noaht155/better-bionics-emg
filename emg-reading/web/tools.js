@@ -358,6 +358,30 @@ $("hap-start").addEventListener("click", () => postShowing("/api/haptics/start",
 $("hap-stop").addEventListener("click", () => postShowing("/api/haptics/stop", undefined, "hap-error"));
 $("esp-test").addEventListener("click", () => postShowing("/api/esp32/test", linkBody(), "hap-error"));
 
+// Motors switched off on this computer (haptics.OFF_FILE)
+let motorSave = Promise.resolve();
+async function loadMotors() {
+  let r;
+  try { r = await (await fetch("/api/haptics/off")).json(); } catch { return; }
+  const box = $("hap-motors");
+  box.replaceChildren();
+  for (let k = 0; k < r.outputs; k++) {
+    const label = document.createElement("label");
+    label.className = "check";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = !r.off.includes(k);
+    input.addEventListener("change", () => {
+      // One request at a time, each with every box as it is when it goes out, so quick ticks end on the last state
+      motorSave = motorSave.then(() => postShowing("/api/haptics/off",
+        { off: [...box.querySelectorAll("input")].flatMap((el, i) => el.checked ? [] : [i]) }, "hap-error"));
+    });
+    label.append(input, ` ${k}`);
+    box.append(label);
+  }
+}
+loadMotors();
+
 $("noise-start").addEventListener("click", () => postShowing("/api/motor-noise",
   { task: $("noise-task").value, ...linkBody() }, "noise-error"));
 $("noise-stop").addEventListener("click", () => postShowing("/api/motor-noise/stop", undefined, "noise-error"));

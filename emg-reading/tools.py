@@ -34,7 +34,7 @@ from esp32_link import Esp32, Esp32Error, self_test
 from gestures import GESTURE_SET, GESTURES, LIBRARY
 from session import DATA_DIR, load_session, segments
 from haptics import (HAPTIC_DEFAULTS, friction_rate, OUTPUTS, TOUCH_MIN_N, UPDATE_HZ, channel_levels, effort, output_duties, pattern,
-                     scaled_duty, surface_profile)
+                     scaled_duty, surface_profile, outputs_off, without_off)
 
 # The ml package sits next to emg-reading/ in the repo
 REPO = Path(__file__).resolve().parent.parent
@@ -455,6 +455,8 @@ class Haptics(Tool):
         self._stop = threading.Event()
         self._cue = None
         self._settings = HAPTIC_DEFAULTS
+        # Motors switched off on the Haptics tab (haptics.OFF_FILE), applied to every update so a change acts at once
+        self.off = set(outputs_off())
         # Force on everything the simulated hand touches (N) and the surface it presses on most (Contact.touch)
         self.touch = lambda: (0.0, None)
         # Friction of what the simulated hand presses on (Contact.touch_friction), None without one: the pulse rate
@@ -560,6 +562,7 @@ class Haptics(Tool):
                     if raw.shape[1] == self.recorder.env_len:
                         duties, lost = output_duties(raw, filtered, band.channels, ranges, car, 0)
                 if duties is not None:
+                    duties = without_off(duties, self.off)
                     esp.set_outputs(duties)
                     self.state.update(duties=duties, lost=lost.tolist())
                 if esp.watchdog_fired:

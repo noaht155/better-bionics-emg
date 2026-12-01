@@ -157,6 +157,7 @@ def test_control_haptics_layer_patterns_over_the_contact(monkeypatch):
             sent.append(duties)
 
     monkeypatch.setattr(tools, "Esp32", FakeEsp)
+    monkeypatch.setattr(tools, "outputs_off", lambda: [])
     recorder = SimpleNamespace(band=SimpleNamespace(channels=list(range(8))), session=None)
 
     def run(touch, seconds=1.2, cue=False):
@@ -188,3 +189,58 @@ def test_control_haptics_layer_patterns_over_the_contact(monkeypatch):
     fail.append(True)
     firsts, _ = run((0.0, None), seconds=1.6)
     assert firsts and set(firsts) == {0}
+
+
+def test_motors_switched_off_stay_off(monkeypatch, tmp_path):
+    """A motor switched off on the Haptics tab is saved, survives a restart and gets 0 in every update, the rest
+    play as before."""
+    import threading
+    import time
+    from types import SimpleNamespace
+    import haptics
+    import tools
+    from haptics import HAPTIC_DEFAULTS, outputs_off, save_outputs_off, without_off
+
+    monkeypatch.setattr(haptics, "OFF_FILE", tmp_path / "haptic_outputs.json")
+    assert outputs_off() == []
+    assert save_outputs_off([3, 0, 0, 99]) == [0, 3]
+    assert outputs_off() == [0, 3]
+    assert without_off([50] * len(OUTPUTS), {0, 3}) == [0, 50, 50, 0, 50, 50, 50]
+    sent = []
+
+    class FakeEsp:
+        watchdog_fired = False
+        link = SimpleNamespace(name="fake")
+
+        def __init__(self, port, wifi):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            pass
+
+        def set_outputs(self, duties):
+            sent.append(duties)
+
+    monkeypatch.setattr(tools, "Esp32", FakeEsp)
+    monkeypatch.setattr(tools, "outputs_off", outputs_off)
+    recorder = SimpleNamespace(band=SimpleNamespace(channels=list(range(8))), session=None)
+    h = tools.Haptics(recorder, threading.Lock())
+    assert h.off == {0, 3}
+    h.touch = lambda: (HAPTIC_DEFAULTS["haptic_full_force"], "normal")
+    h.start(None, None, settings=dict(HAPTIC_DEFAULTS))
+    time.sleep(0.2)
+    h.cue("start", "fist")
+    time.sleep(0.3)
+    h.off = {6}
+    time.sleep(0.1)
+    switched = len(sent)
+    time.sleep(0.5)
+    h.stop()
+    h.join(3)
+    on = [d for d in sent if any(d)]
+    assert on and all(d[0] == 0 and d[3] == 0 for d in on[:3])
+    after = sent[switched:]
+    assert all(d[6] == 0 for d in after) and any(d[0] > 0 for d in after)

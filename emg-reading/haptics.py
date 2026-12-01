@@ -12,7 +12,10 @@ surface's rate (SURFACE_DEFAULTS, surface_profile).
     python haptics.py [--synthetic] [--port COM3] [--wifi [IP]] [--rest 8 --max 80 [--no-car]]
 """
 import argparse
+import json
+import threading
 import time
+from pathlib import Path
 
 import numpy as np
 
@@ -62,6 +65,32 @@ FADE = {"pattern": "fade", "ms": RELEASE_STEPS * STEP_MS, "end": 40, "strength":
 SWEEP = {"pattern": "sweep", "direction": "round", "step_ms": STEP_MS, "rounds": 1, "strength": 100}
 # A counted clench or flick only ticks the first motor, so it can't be taken for a pick
 TICK_OUTPUT = 0
+# Motors switched off on the Haptics tab, per computer since it's about this rig's wiring: motor 0 put up to 26 uV
+# into ch 1 (motor noise test, 2026-12-01)
+OFF_FILE = Path(__file__).with_name("models") / "haptic_outputs.json"
+_OFF_LOCK = threading.Lock()
+
+
+def outputs_off():
+    try:
+        return sorted(json.loads(OFF_FILE.read_text())["off"])
+    except (OSError, ValueError, KeyError):
+        return []
+
+
+def save_outputs_off(off):
+    off = sorted({int(k) for k in off if 0 <= int(k) < len(OUTPUTS)})
+    # Ticks in quick succession post at once, and two writes over each other left a broken file
+    with _OFF_LOCK:
+        OFF_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = OFF_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"off": off}) + "\n")
+        tmp.replace(OFF_FILE)
+    return off
+
+
+def without_off(duties, off):
+    return [0 if k in off else d for k, d in enumerate(duties)]
 
 
 def level(env, rest, max_):
@@ -268,7 +297,7 @@ def main():
                     filtered = np.hstack([filtered, stream.process(new)])[:, -env_len:]
                     if received >= settle_len + env_len:
                         duties, lost = output_duties(raw, filtered, band.channels, ranges, car)
-                        esp.set_outputs(duties)
+                        esp.set_outputs(without_off(duties, outputs_off()))
                         if time.perf_counter() - last_print >= PRINT_EVERY_S:
                             last_print = time.perf_counter()
                             line = "  ".join(f"out{out} {duty:3d}%" for out, duty in enumerate(duties))

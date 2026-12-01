@@ -46,8 +46,8 @@ from gestures import (C_CLOSE_S, C_MOVE_S, C_ROUNDS, CATEGORIES, D_ACTIVITY_S, D
                       F_ROUNDS, F_SIGN_S, F_SIGNS, F_SIGNS_DEFAULT, GESTURE_SET, GESTURES, GRIP_CLOSE_S, LIBRARY, POSTURES, QUICK_REPS,
                       plan_for)
 from hand_angles import JOINTS, RELIABLE
-from haptics import (FADE, GAP_MS, GRIP_CODES, HAPTIC_DEFAULTS, LONG_MS, OTHER_CODE, SHORT_MS, STEP_MS, SWEEP,
-                     haptic_settings)
+from haptics import (FADE, GAP_MS, GRIP_CODES, HAPTIC_DEFAULTS, LONG_MS, OTHER_CODE, OUTPUTS, SHORT_MS, STEP_MS,
+                     SWEEP, haptic_settings, save_outputs_off)
 from processing import FILTER_VERSION, spectrum
 from recorder import Recorder
 from session import DATA_DIR
@@ -177,6 +177,10 @@ class MotorNoiseSettings(BaseModel):
     task: str
     port: str | None = None
     wifi: str | None = None
+
+
+class OutputsOff(BaseModel):
+    off: list[int]
 
 
 class CalibrationSettings(BaseModel):
@@ -920,6 +924,15 @@ def make_app(recorder, band, camera, tools, lan=True, serving=False):
     def haptics_stop():
         tools.haptics.stop()
         return {"ok": True}
+
+    @app.get("/api/haptics/off")
+    def haptics_off_get():
+        return {"off": sorted(tools.haptics.off), "outputs": len(OUTPUTS)}
+
+    @app.post("/api/haptics/off")
+    def haptics_off_set(body: OutputsOff):
+        tools.haptics.off = set(save_outputs_off(body.off))
+        return {"off": sorted(tools.haptics.off)}
 
     @app.post("/api/esp32/test")
     def esp32_test(link: Esp32Link):
