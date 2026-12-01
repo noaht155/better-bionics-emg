@@ -2973,6 +2973,10 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   trained without it (same setup as the benchmark): uncalibrated balanced 50.2 % (Noah's sessions 79 to 95 %),
   calibrated on round 1 and tested on round 2: 96.6 %, wrong signs 1.3 % (Noah 96.4 to 98.9 %, wrong 0.3 to 1.0 %).
   So a new person needs the quick calibration, and after it is close to Noah. One test round only, rough number.
+- Adding Dani's session to training (3 seeds each) changes nothing on Noah's benchmark: calibrated 97.7 against
+  97.6 %, wrong 0.5 % both, uncalibrated 89.6 against 89.2 % (seed sd 0.6). About 4 minutes of one person against
+  hours of Noah. Whether other people's data helps new people needs a leave-one-person-out test once the trials
+  have given a few.
 
 ## Open
 
