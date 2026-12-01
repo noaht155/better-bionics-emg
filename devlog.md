@@ -2957,6 +2957,18 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   99 % for flicks 0.15 to 0.3 s long and 0.3 to 0.7 s apart, false events 0.7 per minute relaxed, 0.8 holding
   (from 2.5 and 1.7 before today). A flick has to stay under 0.4 s, longer is a hold.
 
+## 2026-12-01: Quest link on the MacBook
+
+- The MacBook had no adb (no Unity, no Homebrew). Google's platform-tools are in `~/Library/Android/platform-tools`,
+  `adb` linked into `~/.local/bin`; `quest_link.find_adb()` finds it there.
+- The Quest stayed "unauthorized" for about half an hour with no USB debugging prompt in the headset, only the
+  "USB detected, allow access to files" notice. It only ever came up at 480 Mbps (USB 2), dropped out on the first
+  port, and adb's log showed "read failed" on every try, through both ports, both of adb's USB backends and a fresh
+  key. Turning Developer Mode off and on in the Meta Horizon phone app and restarting the headset brought the prompt
+  up; then `adb reverse tcp:8000` set up and the app (`com.betterbionics.contact`) is installed. Next time the
+  prompt doesn't show, start with the Developer Mode toggle. The ports still look loose: use a good data cable
+  pushed fully in.
+
 ## Open
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
@@ -3028,7 +3040,7 @@ Now: 3D contact
      with setup offsets, the free hand on the normal controls, objects, the desk, the menu and the laptop's VR tab.
      Noah to try in the headset: default hand offsets, menu text size, grabbing with the free hand, the can grasp
      with a model or Simulate running, settings and spawns both ways, sim speed over 1x. Still to do from the old
-     step 4: ghost hand when the desk holds the hand back, a cap on the weld pull, a speed limit on the hand target. Mac needs Android platform-tools for the link.
+     step 4: ghost hand when the desk holds the hand back, a cap on the weld pull, a speed limit on the hand target.
   5. Training from VR (Noah, 2026-11-20): recording F from the headset built 2026-11-20 (round 3), calibrating and
      starting control from it built 2026-11-24, both to try. No live predicted hand protocol beside F (Noah,
      2026-11-24): dropped.
