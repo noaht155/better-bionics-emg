@@ -2977,6 +2977,8 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   97.6 %, wrong 0.5 % both, uncalibrated 89.6 against 89.2 % (seed sd 0.6). About 4 minutes of one person against
   hours of Noah. Whether other people's data helps new people needs a leave-one-person-out test once the trials
   have given a few.
+- Live sign network retrained with Dani included (Noah: train on every session for now):
+  `ringnet_2026-11-05_140756_signs_2026-12-01_140615.pt`, 15 sessions (benchmark left out as always), 20 epochs.
 
 ## Open
 
