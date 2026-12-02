@@ -3007,6 +3007,15 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
 - Live sign network (trained before them): uncalibrated balanced 2 % (every window read as a sign), calibrated
   45 to 67 %, wrong signs 3 to 11 %. Zeroing the noisy channels doesn't rescue it (43 to 67 %). Dani for
   comparison: 96.6 % calibrated.
+- What the good channels still show (ch 3, 4, 7, and 2 in the second session): wrist bends are clear and tell
+  apart (LDA round to round 81 to 100 %), thumb out rises 2 to 8 times rest, little out doesn't rise at all in
+  either session and two point barely. Rest + 3 signs on those channels with LDA, round 1 to round 2: Chloe 29 to
+  42 % (chance 25), Noah's sessions cut to the same ch 3, 4, 7: 65 to 85 %. So it isn't only the missing channels;
+  the finger extension signs probably show on the extensor side, which is where the dead pads were. Rest between
+  cues often stays at 15 to 35 uV after a strong cue (Noah 6 to 15). The second session (band refitted, ch 2 back)
+  has 2 to 3 times stronger thumb and wrist signals than the first.
+- The "hum" that paused the second session (ch 1, 82 uV) was the loose pad's broadband noise reaching the 60 Hz
+  estimate, not mains. A hum warning on a channel with no 60 Hz peak means a pad off the skin.
 - Sessions can be kept out of training (Noah): `data/excluded.json`, session name to reason, read by
   `dataset.excluded`. Kept outside session.json so the hub's copy stays byte for byte what the device sent (sync
   compares sizes). `good_sessions`, `ml.evaluate --signs`, the LDA and sign network training refuse or skip them; the
