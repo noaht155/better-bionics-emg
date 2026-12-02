@@ -3037,6 +3037,18 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
     difference between people (best vs worst sets 12.6 to 36.9 points apart); Meta's wristband (Nature 2025) works
     on a fixed set without calibration, but from hundreds to thousands of people.
   - Nothing found that combines a shared cross-person network with per-person subsets; the parts are proven apart.
+- Sensor layout for slim forearms (Noah: no room for 8 in one ring). DB8 test (local script, 12 people, 9 moving
+  finger movements + rest, LDA, calibrated on acquisition 1, tested on 2 and 3; DB8's two rows of 8 sit 3 and
+  5.5 cm below the elbow, the lower row offset by about half a sensor). Balanced %, 10 able-bodied / 2 amputees,
+  2 reps of calibration:
+  ring of 8 near the elbow (now) 49.6 / 47.0; 4 + 4 over two rows 50.6 to 50.9 / 45.2 to 46.2; ring of 6 43.8 /
+  43.8; ring of 4 40.4 / 41.6; ring of 8 lower down 50.0 / 38.2; all 16 55.8 / 51.1. Two rows of 4 do as well as
+  one ring of 8; dropping sensors costs 6 to 10 points. The lower ring alone was 9 points worse on the amputees.
+  Literature: Simon et al. 2024 (16 channels in two bands beat 8 live, transradial users; contacts can be shared
+  between channels when space is short), Young et al. 2012 (4 cm between a channel's contacts more robust to shift
+  than 2 cm), Farrell and Weir 2008 (an untargeted ring classifies as well as targeted placement).
+  The ring network assumes 8 positions evenly round the arm: two offset rows have to be wired in zig-zag order
+  (top, bottom, top, ...) so neighbours stay neighbours.
 - The "hum" that paused the second session (ch 1, 82 uV) was the loose pad's broadband noise reaching the 60 Hz
   estimate, not mains. A hum warning on a channel with no 60 Hz peak means a pad off the skin.
 - Sessions can be kept out of training (Noah): `data/excluded.json`, session name to reason, read by
