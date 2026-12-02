@@ -3014,6 +3014,17 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   the finger extension signs probably show on the extensor side, which is where the dead pads were. Rest between
   cues often stays at 15 to 35 uV after a strong cue (Noah 6 to 15). The second session (band refitted, ch 2 back)
   has 2 to 3 times stronger thumb and wrist signals than the first.
+- Protocol F across people (local script, every completed F session, LDA on log RMS, round left out, rest + 3
+  signs balanced; rise = median cue RMS over rest on the strongest channel):
+  - Noah got better at the signs: first F sessions (10-16 to 10-19) little out rises 2.4 to 3.4 times rest, 83 to
+    88 % balanced; late November 7 to 9 times, up to 99 %. A new person should be judged against those first
+    sessions, not against now.
+  - Dani's first session: 76 % (thumb out weak, 2.7 times rest, 34 % recall; little out and two point fine).
+  - On only ch 3, 4, 7 (fair to Chloe): Noah's first sessions 67 to 79 %, little out 47 to 70 % recall; Dani 67 %,
+    little out 83 %; Chloe 40 to 51 %, little out 0 to 1 % (1.5 times rest). So Chloe didn't make little out,
+    it isn't only the dead pads. Two point was weak too; thumb out was her best sign.
+  - Each new person so far has one sign they can't make well, and not the same one (Dani thumb out, Chloe little
+    out). Wrist bends work for everyone.
 - The "hum" that paused the second session (ch 1, 82 uV) was the loose pad's broadband noise reaching the 60 Hz
   estimate, not mains. A hum warning on a channel with no 60 Hz peak means a pad off the skin.
 - Sessions can be kept out of training (Noah): `data/excluded.json`, session name to reason, read by
