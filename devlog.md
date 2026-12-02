@@ -3007,7 +3007,11 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
 - Live sign network (trained before them): uncalibrated balanced 2 % (every window read as a sign), calibrated
   45 to 67 %, wrong signs 3 to 11 %. Zeroing the noisy channels doesn't rescue it (43 to 67 %). Dani for
   comparison: 96.6 % calibrated.
-- They are completed sessions, so the next retrain would take them in.
+- Sessions can be kept out of training (Noah): `data/excluded.json`, session name to reason, read by
+  `dataset.excluded`. Kept outside session.json so the hub's copy stays byte for byte what the device sent (sync
+  compares sizes). `good_sessions`, `ml.evaluate --signs`, the LDA and sign network training refuse or skip them; the
+  Train tab shows "(excluded: reason)" with the box disabled. Both Chloe sessions are in it on the desktop. Edit the
+  file by hand for now.
 
 ## Open
 

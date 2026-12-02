@@ -533,10 +533,10 @@ async function loadTrainLists() {
     const tr = document.createElement("tr");
     // Keep the choice for sessions already listed. A grip session recorded since then starts ticked if it finished
     // and no sign sessions are ticked
-    const on = listed.has(s.name) ? checked.has(s.name) : s.completed && !signSession(s) && !signsTicked;
-    tr.innerHTML = `<td><input type="checkbox" value="${s.name}" ${on ? "checked" : ""}></td><td>${s.name}</td>
+    const on = listed.has(s.name) ? checked.has(s.name) && !s.excluded : s.completed && !s.excluded && !signSession(s) && !signsTicked;
+    tr.innerHTML = `<td><input type="checkbox" value="${s.name}" ${on ? "checked" : ""} ${s.excluded ? "disabled" : ""}></td><td>${s.name}</td>
       <td>${s.band_arm ?? ""}${s.port_facing ? `, port to ${s.port_facing}` : ""}</td><td>${(s.postures || []).join(", ")}</td><td>${s.placement || ""}</td>
-      <td>${s.seconds ? fmtTime(s.seconds) : ""}${s.completed ? "" : " (stopped early)"}${s.hum_passed ? " (hum)" : ""}</td>
+      <td>${s.seconds ? fmtTime(s.seconds) : ""}${s.completed ? "" : " (stopped early)"}${s.hum_passed ? " (hum)" : ""}${s.excluded ? ` (excluded: ${s.excluded})` : ""}</td>
       <td>${s.protocol}</td>`;
     table.append(tr);
   }
@@ -570,7 +570,7 @@ $("train-pick").addEventListener("click", (e) => {
   if (protocols == null) return;
   for (const c of $("train-sessions").querySelectorAll("input")) {
     const s = trainSessions.find((x) => x.name === c.value);
-    c.checked = Boolean(protocols) && s.completed && protocols.includes(s.protocol);
+    c.checked = Boolean(protocols) && s.completed && !s.excluded && protocols.includes(s.protocol);
   }
   $("train-pick-note").textContent = "";
   updateTrainForm();

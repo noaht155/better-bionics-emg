@@ -190,8 +190,9 @@ def main():
     low_priority()
     wanted = set(args.protocol or (["F"] if args.signs else ["A", "B", "C", "D"]))
     if args.signs:
+        skip = dataset.excluded()
         folders = [p.parent for p in sorted(dataset.DATA_DIR.glob("*/session.json"))
-                   if dataset.trainable(json.loads(p.read_text()))]
+                   if dataset.trainable(json.loads(p.read_text())) and p.parent.name not in skip]
     else:
         folders = dataset.good_sessions()
     # Quick sessions are too short to hold out, see dataset.quick

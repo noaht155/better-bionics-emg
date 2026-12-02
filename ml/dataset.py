@@ -58,6 +58,13 @@ def trainable(meta):
     return bool(meta.get("completed"))
 
 
+def excluded(data_dir=DATA_DIR):
+    """{session name: reason} of the sessions kept out of training, from data/excluded.json. Kept outside session.json
+    so a session stays byte for byte the one the hub received."""
+    path = Path(data_dir) / "excluded.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
 def hum_sessions(folders):
     """Names of the folders whose session let hum through."""
     return [Path(f).name for f in folders if json.loads((Path(f) / "session.json").read_text()).get("hum_passed")]
@@ -66,11 +73,12 @@ def hum_sessions(folders):
 def good_sessions(data_dir=DATA_DIR):
     """Trainable sessions with gesture cues, oldest first."""
     out = []
+    skip = excluded(data_dir)
     for path in sorted(Path(data_dir).glob("*/session.json")):
         meta = json.loads(path.read_text())
         has_grips = any(c["kind"] == "hold" and c["label"] in GESTURE_SET and c["label"] != "rest"
                         for c in meta.get("plan", []))
-        if trainable(meta) and has_grips:
+        if trainable(meta) and has_grips and path.parent.name not in skip:
             out.append(path.parent)
     return out
 

@@ -350,6 +350,16 @@ def test_hum_passed_sessions_train_and_are_named(tmp_path):
     assert dataset.hum_sessions(good) == ["hummy"]
 
 
+def test_excluded_sessions_dont_train(tmp_path):
+    plan = [{"kind": "hold", "label": "fist"}]
+    for name in ("kept", "loose"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "session.json").write_text(json.dumps({"completed": True, "plan": plan}))
+    (tmp_path / "excluded.json").write_text(json.dumps({"loose": "pads off the skin"}))
+    assert [f.name for f in dataset.good_sessions(tmp_path)] == ["kept"]
+    assert dataset.excluded(tmp_path) == {"loose": "pads off the skin"}
+
+
 def test_sign_sessions_train_their_signs_and_refuse_a_mix(tmp_path):
     """Train tab: E and F sessions train an LDA on the signs they share, rest and the wrist bends (notsign); grip
     sessions train as before; a mix is refused."""

@@ -509,6 +509,7 @@ class Access:
 def session_list():
     """Recorded sessions, newest first, from their session.json only."""
     out = []
+    skip = dataset.excluded()
     for path in sorted(DATA_DIR.glob("*/session.json"), reverse=True):
         meta = json.loads(path.read_text())
         settings = meta.get("settings", {})
@@ -528,6 +529,7 @@ def session_list():
                     "placement": placement_text(settings),
                     "gestures": gestures, "signs": signs, "positions": sorted(positions),
                     "completed": meta.get("completed"), "hum_passed": meta.get("hum_passed", False),
+                    "excluded": skip.get(path.parent.name),
                     "seconds": round(meta["ended"] - meta["started"]) if meta.get("ended") else None,
                     "protocol": settings.get("protocol", "A")})
     return out
@@ -964,6 +966,9 @@ def make_app(recorder, band, camera, tools, lan=True, serving=False):
     @app.post("/api/train")
     def train(settings: TrainSettings, request: Request):
         folders = [session_folder(name) for name in settings.sessions]
+        skip = dataset.excluded()
+        if any(f.name in skip for f in folders):
+            refuse("excluded sessions don't train: " + ", ".join(f.name for f in folders if f.name in skip))
         try:
             tools.trainer.start([str(f) for f in folders],
                                 {"log": settings.log, "accel": settings.accel, "vote": settings.vote,
@@ -1005,9 +1010,9 @@ def make_app(recorder, band, camera, tools, lan=True, serving=False):
             if Path(name).name != name or not (NETWORK_DIR / name).is_file():
                 refuse("unknown network")
             if settings.job == "signs":
-                signs = [s["name"] for s in session_list() if s["completed"] and s["signs"]]
+                signs = [s["name"] for s in session_list() if s["completed"] and s["signs"] and not s["excluded"]]
                 if not settings.sessions or any(n not in signs for n in settings.sessions):
-                    refuse("pick at least one completed sign session")
+                    refuse("pick at least one completed sign session that isn't excluded")
                 args = ["ml.networks", "signs", name, "--epochs", str(settings.epochs), "--sessions", *settings.sessions]
                 if settings.exclude:
                     args += ["--exclude", *settings.exclude]
