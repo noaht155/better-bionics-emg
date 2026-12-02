@@ -2995,6 +2995,20 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   Mac when the hub was out of reach; reverted, Noah wants the desktop to calibrate. The desktop's Tailscale was
   stopped (Mac couldn't reach the hub), started again; it has to run for this.
 
+## 2026-12-02: Chloe's sessions, pads off the skin
+
+- Chloe's two F sessions (2026-12-01_190335 and 191607, MacBook, band noticeably looser than on Noah) are mostly
+  noise. Channels 0, 1, 5, 6 (and 2 in the first) sit at a raw offset of about +300 mV (Noah's -5 to -70 mV) with
+  a broadband drift-shaped floor, 23 to 64 uV at rest after the filter (Noah 6 to 18), and don't rise in any sign
+  (0.4 to 1.3 times rest). No 60 Hz on any channel, so it isn't hum: those pads weren't touching the skin. The good
+  channels rise only 1.2 to 4 times rest in the first session. In the second, ch 5 and 6 sit on the ADC limit
+  (377487) 10 to 14 % of the time, and one little_out cue (index 16) carries a 2000 to 6000 uV artifact that
+  wasn't marked bad.
+- Live sign network (trained before them): uncalibrated balanced 2 % (every window read as a sign), calibrated
+  45 to 67 %, wrong signs 3 to 11 %. Zeroing the noisy channels doesn't rescue it (43 to 67 %). Dani for
+  comparison: 96.6 % calibrated.
+- They are completed sessions, so the next retrain would take them in.
+
 ## Open
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
