@@ -3025,6 +3025,18 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
     it isn't only the dead pads. Two point was weak too; thumb out was her best sign.
   - Each new person so far has one sign they can't make well, and not the same one (Dani thumb out, Chloe little
     out). Wrist bends work for everyone.
+- Research on a per-person sign set with one shared model (not built, for Noah to decide):
+  - Hartwell, Kadirkamanathan, Anderson 2016 (EMBC, Ninapro DB1, 27 people, 53 movements): of 4 ways to pick each
+    person's set, the best was to train on the whole pool and keep that person's movements with the highest recall.
+    A fixed order was up to about 10 points worse for sets under 30; two people reached the same accuracy with
+    completely different sets. Picked and scored on the same data, offline.
+  - Simon et al. 2023 (IEEE TNSRE, 8 transradial amputees, two 8-week home trials, Coapt pattern recognition):
+    grips per person chosen by clinician and user from 8, ended at 3.8 on average (4 was the most anyone controlled
+    reliably), 81.5 % offline, 7 of 8 preferred it to direct control.
+  - The other route, one set for everyone: Ruan, Chen, Zhang 2025 (IEEE TBME) pick the set with the least
+    difference between people (best vs worst sets 12.6 to 36.9 points apart); Meta's wristband (Nature 2025) works
+    on a fixed set without calibration, but from hundreds to thousands of people.
+  - Nothing found that combines a shared cross-person network with per-person subsets; the parts are proven apart.
 - The "hum" that paused the second session (ch 1, 82 uV) was the loose pad's broadband noise reaching the 60 Hz
   estimate, not mains. A hum warning on a channel with no 60 Hz peak means a pad off the skin.
 - Sessions can be kept out of training (Noah): `data/excluded.json`, session name to reason, read by
