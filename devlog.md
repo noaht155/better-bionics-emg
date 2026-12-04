@@ -3059,13 +3059,17 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   invariance buys nothing; the net still sees a fixed pattern per sign, but its prior no longer fits. LDA makes no
   such assumption.
 - First socket session (2026-12-04_154841, protocol F, 0 samples lost, no hum). Rest noise 11 to 13 uV on ch 0
-  and 7, about 6 on the rest. Calibrated on rounds 1 and 2, tested on rounds 3 to 6 (local
+  and 7, about 6 on the rest. Calibrated on rounds 0 to 2, tested on rounds 3 and 4 (rounds count from 0; local
   `diagnostics/signs/socket.py`, 2 seeds), balanced %:
   sign network trained on the 19 band sign sessions, uncalibrated 26 to 38 (reads nearly everything as rest),
   calibrated as the app does 99.7 to 99.8; band plus socket rounds 1 and 2 in training, calibrated 99.3; socket
   only: network 99.6, LDA 99.3. Wrist bends read as a sign 0.3 to 1.4 %, no sign read as another.
   The band sessions stay usable with the app's normal calibration, and the ring assumption costs nothing
-  measurable. All near the ceiling on one session without re-donning: needs a second session after taking the
+  measurable.
+- One network on both placements (band sessions plus the socket's rounds 0 to 2, band session 2026-11-02 held out,
+  calibrated per placement): band 94.1 to 96.1 against 94.2 to 95.6 for the band-only network on the same test,
+  socket 99.5 to 99.7. Adding socket data doesn't hurt the band, so socket and band sessions can be trained
+  together. Uncalibrated scores swing with the seed (20 to 97) and don't matter since the app always calibrates. All near the ceiling on one session without re-donning: needs a second session after taking the
   socket off and on.
   Band models don't carry over to the socket: record fresh sessions and keep them apart from band sessions.
 - The "hum" that paused the second session (ch 1, 82 uV) was the loose pad's broadband noise reaching the 60 Hz
