@@ -3049,6 +3049,13 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   than 2 cm), Farrell and Weir 2008 (an untargeted ring classifies as well as targeted placement).
   The ring network assumes 8 positions evenly round the arm: two offset rows have to be wired in zig-zag order
   (top, bottom, top, ...) so neighbours stay neighbours.
+
+## 2026-12-04: socket pad layout
+
+- Socket pads are in offset rows. Channels round the arm (Noah): 0 upper, 1 lower, 2 upper, 3 upper, 4 lower,
+  5 upper, 6 and 7 side by side in the middle row on the main hub. Not a clean zig-zag, but the ring network only
+  needs the channel numbers to follow the order round the arm, so no rewire or remap if a tap test confirms it.
+  Band models don't carry over to the socket: record fresh sessions and keep them apart from band sessions.
 - The "hum" that paused the second session (ch 1, 82 uV) was the loose pad's broadband noise reaching the 60 Hz
   estimate, not mains. A hum warning on a channel with no 60 Hz peak means a pad off the skin.
 - Sessions can be kept out of training (Noah): `data/excluded.json`, session name to reason, read by
