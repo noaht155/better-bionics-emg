@@ -3053,9 +3053,11 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
 ## 2026-12-04: socket pad layout
 
 - Socket pads are in offset rows. Channels round the arm (Noah): 0 upper, 1 lower, 2 upper, 3 upper, 4 lower,
-  5 upper, 6 and 7 side by side in the middle row on the main hub. Not a clean zig-zag, but the ring network only
-  needs the channel numbers to follow the order round the arm, and they run in the same direction as on the band
-  (Noah), so no rewire or remap.
+  5 upper, 6 and 7 side by side in the middle row on the main hub. Order and direction match the band (Noah).
+- The ring network shares weights across positions and pools over the ring, which assumes every position sits at
+  the same level and spacing. The socket's don't, so that assumption is wrong here. A socket can't rotate, so the
+  invariance buys nothing; the net still sees a fixed pattern per sign, but its prior no longer fits. LDA makes no
+  such assumption. Compare the two on the first socket sessions before relying on the ring network.
   Band models don't carry over to the socket: record fresh sessions and keep them apart from band sessions.
 - The "hum" that paused the second session (ch 1, 82 uV) was the loose pad's broadband noise reaching the 60 Hz
   estimate, not mains. A hum warning on a channel with no 60 Hz peak means a pad off the skin.
