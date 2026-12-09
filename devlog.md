@@ -3080,6 +3080,16 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   Train tab shows "(excluded: reason)" with the box disabled. Both Chloe sessions are in it on the desktop. Edit the
   file by hand for now.
 
+## 2026-12-09: Quest tour with a check
+
+- Tour (Noah: a startup tutorial that makes sure the patient understood): 12 guided steps, the old six plus placing
+  the prosthetic hand (Setup tab, Adjust on, carry it, Adjust off), the Help tab (say so for a break or help, headset
+  off pauses) and where Pause is on the Record tab. Then a check without hints, five items (menu and a cube, pick up,
+  place the prosthetic hand, move the menu, Help and close), each reset first so it only passes by doing it, 60 s
+  each. One not done in time or skipped goes back over its guided steps and is checked again. The VR tab shows the
+  step and each check's result (alone, after help, not yet). Builds, not yet tried in the headset.
+- Panel copies on the VR tab didn't show for Noah on the laptop; not found from the code, details needed.
+
 ## Open
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
@@ -3175,6 +3185,8 @@ Now: haptics
   pausing a recording, desk height by hand, touch haptics and the grip squeeze; from 2026-11-26 the laptop's point
   pulse, the hover tick and buzz, the link coming back after the headset was off, and the icon. The VR tab's
   Headset video shows the headset's picture live (`adb logcat` for the log).
+- Quest tour (2026-12-09): try the guided steps and the check in the headset, and find why the VR tab's panel
+  copies didn't show on the laptop.
 - Quest (2026-11-27): strapped controller tracking (detached controllers), Adjust with the controller and the finish
   card work on the headset (`[finish]` log: shown after a session it saw running). Still open: one
   XR_ERROR_LAYER_INVALID from xrEndFrame at 15:29 that day (probably the passthrough layer, the app carried on);

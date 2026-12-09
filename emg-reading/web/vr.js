@@ -165,6 +165,8 @@ function applyFrame(msg) {
   showReadout(msg.readout);
   vr.battery = batteryText(msg.headset) + (msg.rtt_ms != null ? ` Link ${Math.round(msg.rtt_ms)} ms round trip.` : "");
   showMenuPages(msg.view?.menu_pages);
+  $("vr-tour").textContent = msg.view?.tour
+    ? `Tour: ${msg.view.tour}. ${(msg.view.tour_checks || []).join(", ")}${msg.view.tour_checks?.length ? "." : ""}` : "";
   showTracking(msg.view);
   if (msg.keep_video !== undefined && document.activeElement !== $("vr-keep-video")) $("vr-keep-video").checked = msg.keep_video;
   if (vr.mode !== "video") $("vr-status").textContent = !msg.view

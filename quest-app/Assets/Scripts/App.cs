@@ -100,6 +100,9 @@ public class App : MonoBehaviour
         public bool free_tracked, other_tracked;
         public float[] free_angles, other_angles;
         public Tracking.Out tracking;
+        // The tour's progress and each check's result (Tour.State, Tour.Results), "" and empty when it isn't running
+        public string tour;
+        public string[] tour_checks;
     }
 
     [Serializable] class ViewMessage { public View view; }
@@ -178,7 +181,7 @@ public class App : MonoBehaviour
     bool sawRecording, finishWaitLogged;
     double lastEnded = -1;
     // What the tour's steps wait for
-    bool cubeSpawned, menuMoved, menuWasGrabbed;
+    bool cubeSpawned, menuMoved, menuWasGrabbed, handMoved, handWasCarried, tourHelpSeen;
     TrackedHand otherHand;
     readonly float[] rayOut = new float[6];
     bool rayOn;
@@ -771,8 +774,16 @@ public class App : MonoBehaviour
 
     void StartTour()
     {
-        cubeSpawned = menuMoved = false;
+        cubeSpawned = menuMoved = handMoved = tourHelpSeen = false;
         tour.Start();
+    }
+
+    // Points the user to a control: the Menu button while the menu is closed, the page's tab while it shows another
+    void PointMenu(string page, string name)
+    {
+        if (!menu.Visible) dock.Pulse("", "Menu");
+        else if (menu.PageName != page) menu.Pulse(menu.PageName, page);
+        else menu.Pulse(page, name);
     }
 
     void BuildTour()
@@ -789,12 +800,12 @@ public class App : MonoBehaviour
             {
                 text = "Pick the Objects tab at the top of the menu: touch it, or point at it and pull the trigger or " +
                        "pinch.",
-                done = () => menu.Visible && menu.PageName == "Objects", point = () => menu.Pulse(menu.PageName, "Objects")
+                done = () => menu.Visible && menu.PageName == "Objects", point = () => PointMenu("Objects", "Objects")
             },
             new Tour.Step
             {
                 text = "Put a cube on the desk: hold Cube until the bar under it fills.",
-                done = () => cubeSpawned, point = () => menu.Pulse("Objects", "Cube")
+                done = () => cubeSpawned, point = () => PointMenu("Objects", "Cube"), start = () => cubeSpawned = false
             },
             new Tour.Step
             {
@@ -803,8 +814,41 @@ public class App : MonoBehaviour
             },
             new Tour.Step
             {
+                text = "Now the prosthetic hand. Pick the Setup tab in the menu.",
+                done = () => menu.Visible && menu.PageName == "Setup", point = () => PointMenu("Setup", "Setup")
+            },
+            new Tour.Step
+            {
+                text = "Turn on Adjust with the controller.",
+                done = () => adjusting, point = () => PointMenu("Setup", "Adjust with the controller")
+            },
+            new Tour.Step
+            {
+                text = "Point at the prosthetic hand, hold the trigger or pinch, move it where it feels right and let " +
+                       "go. The thumbstick brings it nearer or further.",
+                done = () => handMoved, start = () => handMoved = false
+            },
+            new Tour.Step
+            {
+                text = "Turn Adjust with the controller off again, so the hand stays put.",
+                done = () => !adjusting, point = () => PointMenu("Setup", "Adjust with the controller")
+            },
+            new Tour.Step
+            {
                 text = "Move the menu: grab the bar under it with a fist or a pinch, drag it and let go.",
-                done = () => menuMoved, point = () => menu.Pulse(menu.PageName, "Move bar")
+                done = () => menuMoved, point = () => PointMenu(menu.PageName, "Move bar"), start = () => menuMoved = false
+            },
+            new Tour.Step
+            {
+                text = "Pick the Help tab: all of this is there again. Need a break or help? Just say so, the person " +
+                       "at the laptop hears you. Taking the headset off pauses everything.",
+                done = () => menu.Visible && menu.PageName == "Help", point = () => PointMenu("Help", "Help")
+            },
+            new Tour.Step
+            {
+                text = "Pick the Record tab. While you record, Pause there or on the card behind the desk stops the " +
+                       "timer until you press Continue.",
+                done = () => menu.Visible && menu.PageName == "Record", point = () => PointMenu("Record", "Record")
             },
             new Tour.Step
             {
@@ -812,8 +856,43 @@ public class App : MonoBehaviour
                 done = () => !menu.Visible, point = () => menu.Pulse(menu.PageName, "Close")
             },
         };
+        // Each check starts from a state where it isn't done yet, so it can only pass by the user doing it
+        var checks = new[]
+        {
+            new Tour.Check
+            {
+                name = "menu and a cube", text = "Open the menu and put a cube on the desk.",
+                start = () =>
+                {
+                    menu.Close();
+                    ClearDesk();
+                    cubeSpawned = false;
+                },
+                done = () => cubeSpawned, review = new[] { 0, 1, 2 }
+            },
+            new Tour.Check
+            {
+                name = "pick up", text = "Pick the cube up with your free hand.",
+                done = () => readout[9] >= 0, review = new[] { 3 }
+            },
+            new Tour.Check
+            {
+                name = "place the prosthetic hand", text = "Move the prosthetic hand a little, then make it stay put again.",
+                start = () => handMoved = false, done = () => handMoved && !adjusting, review = new[] { 4, 5, 6, 7 }
+            },
+            new Tour.Check
+            {
+                name = "move the menu", text = "Move the menu somewhere else.",
+                start = () => menuMoved = false, done = () => menuMoved, review = new[] { 8 }
+            },
+            new Tour.Check
+            {
+                name = "help and close", text = "Find the Help tab, then close the menu.",
+                start = () => tourHelpSeen = false, done = () => tourHelpSeen && !menu.Visible, review = new[] { 9, 11 }
+            },
+        };
         // Where the cue card goes, behind the desk; the card only shows while recording, which ends the tour
-        tour = new Tour(uiMaterial, steps, ui =>
+        tour = new Tour(uiMaterial, steps, checks, ui =>
         {
             ui.root.SetParent(deskRoot, false);
             ui.root.SetLocalPositionAndRotation(card.root.localPosition, card.root.localRotation);
@@ -1246,6 +1325,9 @@ public class App : MonoBehaviour
         if (!link.Connected) lastCommand = -1;
         if (menu.Grabbed) menuWasGrabbed = true;
         else if (menuWasGrabbed) (menuWasGrabbed, menuMoved) = (false, true);
+        if (adjustDragging) handWasCarried = true;
+        else if (handWasCarried) (handWasCarried, handMoved) = (false, true);
+        if (menu.Visible && menu.PageName == "Help") tourHelpSeen = true;
         if (tour.Update()) sounds.Play(Sounds.Kind.Click, head.position);
         ShowRecording();
         ShowLabels(frame);
@@ -1583,6 +1665,8 @@ public class App : MonoBehaviour
         viewOut.ray = rayOn ? rayOut : new float[0];
         viewOut.menu_pages = menu.PageNames;
         viewOut.tracking = tracking.State;
+        viewOut.tour = tour.State;
+        viewOut.tour_checks = tour.Running ? tour.Results() : new string[0];
         viewOut.free_tracked = tracked.Tracked;
         viewOut.free_angles = tracked.Angles;
         viewOut.other_tracked = otherHand.Tracked;
