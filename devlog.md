@@ -3100,6 +3100,11 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   surface picker says what each surface is made of.
 - Record: protocol F is first and the default, A to E under "Older protocols".
 - Not split up: Train's LDA and network status lines, only one shows at a time.
+- Headset menu, set up for patients (Noah: patients usually wear it, tuning stays but out of the way): object mass,
+  hand strength, grasp assist, gradient rail, calibrating and control from the menu, and the tracking readout moved
+  to an Advanced page. Its tab only shows with Setup > Advanced settings on, off at every start; the laptop's Open
+  Advanced turns it on. Passthrough only on Setup now, Quit moved to Help > Leaving. Pages the tour points at keep
+  their names and controls. Builds, not yet tried in the headset.
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 
@@ -3195,6 +3200,8 @@ Now: haptics
   pulse, the hover tick and buzz, the link coming back after the headset was off, and the icon. The VR tab's
   Headset video shows the headset's picture live (`adb logcat` for the log).
 - Web app cleanup (2026-12-10): use it for a day, say what is still hard to find or which `?` should stay open.
+- Headset menu (2026-12-10): rebuild with `build.sh`, check the Advanced switch, the tab bar with and without it,
+  and that the tour still finds its controls.
 - Quest tour (2026-12-09): try the guided steps and the check in the headset, and find why the VR tab's panel
   copies didn't show on the laptop.
 - Quest (2026-11-27): strapped controller tracking (detached controllers), Adjust with the controller and the finish
