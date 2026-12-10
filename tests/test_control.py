@@ -645,6 +645,41 @@ def test_simulated_model_drives_the_control_layer():
     assert not predictor.state["running"]
 
 
+def test_control_run_is_logged(tmp_path):
+    """A run's log has the settings, every step's inputs, the events and the user's marks, and ends when it stops."""
+    import json
+    import time
+    import tools
+    control = tools.Control(None, log_dir=tmp_path)
+    control.set_params({"mode": "lock"})
+    control.prepare_sim()
+    predictor = tools.Predictor(None)
+    predictor.simulate(GESTURE_SET, control)
+    try:
+        predictor.set_sim({"label": "fist", "sure": 0.95, "effort": 0.8})
+        time.sleep(1.0)
+        control.mark("wrong")
+        control.set_params({"gain": 2.0})
+    finally:
+        predictor.stop()
+        predictor.join(2)
+    rows = [json.loads(line) for line in (tmp_path / control.state["log"]).open()]
+    assert rows[0]["model"] == "simulated model" and rows[0]["params"]["mode"] == "lock"
+    assert rows[1]["classes"] == GESTURE_SET
+    steps = [r for r in rows if "p" in r]
+    assert len(steps) > 5 and steps[-1]["e"] == 0.8 and len(steps[-1]["p"]) == len(GESTURE_SET)
+    assert any(r.get("event") == "start" and r["grip"] == "fist" for r in rows)
+    assert any(r.get("mark") == "wrong" and r["after"]["event"] == "start" for r in rows)
+    assert any(r.get("params") == {"gain": 2.0} for r in rows)
+    assert rows[-1].get("end") and control.state["marks"] == 1
+    # Without a log folder nothing is written and marks still count
+    quiet = tools.Control(None)
+    quiet.prepare_sim()
+    quiet.begin_log("x")
+    quiet.mark("missed")
+    assert quiet.state["log"] is None and quiet.state["marks"] == 1
+
+
 def test_counted_clenches_for_haptic_ticks():
     """Each short clench counted towards a pattern is flagged once, so the selection haptics can tick for it."""
     for mode in ("trigger", "rules"):

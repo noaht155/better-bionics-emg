@@ -477,7 +477,9 @@
         <canvas id="ctl-hand" width="480" height="400"></canvas>
         <div id="ctl-label" class="big-label"></div>
         <div id="ctl-readout" class="battery-detail"></div>
-        <div class="controls"><button id="ctl-reset">Reset counts</button><button id="ctl-contact-open">3D contact</button></div>
+        <div class="controls"><button id="ctl-mark-wrong" data-key="" title="w: the hand did something you didn't mean">Wrong (w)</button>
+          <button id="ctl-mark-missed" data-key="" title="m: you made a pattern and nothing happened">Missed (m)</button>
+          <button id="ctl-reset">Reset counts</button><button id="ctl-contact-open">3D contact</button></div>
         <div id="ctl-sim" hidden>
           <h2>Simulated model</h2>
           <p class="muted">No band or model: these play the model's output with the picked model's classes. Click a

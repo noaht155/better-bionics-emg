@@ -393,6 +393,10 @@ class RuleLists(BaseModel):
     holding: list[Rule]
 
 
+class ControlMark(BaseModel):
+    kind: Literal["wrong", "missed"]
+
+
 class ControlPreset(BaseModel):
     """A profile: settings, the mapping in use when it was saved and the model it was built on."""
     name: str = Field(pattern=r"^[A-Za-z0-9 _-]{1,40}$")
@@ -1262,6 +1266,15 @@ def make_app(recorder, band, camera, tools, lan=True, serving=False):
     @app.post("/api/control/reset")
     def control_reset():
         tools.control.reset_counts()
+        return {"ok": True}
+
+    @app.post("/api/control/mark")
+    def control_mark(mark: ControlMark):
+        """Wrong: what the hand just did wasn't meant. Missed: a pattern was made and nothing happened. Kept in the
+        run's log with the last event."""
+        if not (tools.predictor.state.get("running") and tools.predictor.state.get("control")):
+            refuse("start the control layer first")
+        tools.control.mark(mark.kind)
         return {"ok": True}
 
     @app.post("/api/control/rules")

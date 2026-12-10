@@ -358,6 +358,21 @@ function drawSim(p) {
 }
 $("ctl-reset").addEventListener("click", () => post("/api/control/reset").catch(() => {}));
 
+// Marks for the run's log while testing on the arm: wrong (the hand did something not meant), missed (nothing happened)
+function markRun(kind) {
+  postShowing("/api/control/mark", { kind }, "ctl-error");
+  flashOnChange($(`ctl-mark-${kind}`), String(Date.now()));
+}
+$("ctl-mark-wrong").addEventListener("click", () => markRun("wrong"));
+$("ctl-mark-missed").addEventListener("click", () => markRun("missed"));
+document.addEventListener("keydown", (e) => {
+  if (currentTab !== "control" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input, select, textarea")) return;
+  // The 3D contact page drives the hand with W, A, S, D
+  if ($("ctl-mark-wrong").disabled || !$("ctl-contact-page").hidden || !$("ctl-mapping-page").hidden) return;
+  if (e.key === "w") markRun("wrong");
+  else if (e.key === "m") markRun("missed");
+});
+
 // Saving under a name that exists takes a second click, the button turns into Overwrite until the name changes
 function overwriteOk(button, saved, name, note) {
   if (!saved[name] || button.dataset.armed === name) {
@@ -898,9 +913,11 @@ function drawControl(c, p) {
   $("ctl-output").hidden = !running;
   $("ctl-stop").disabled = !running;
   $("ctl-reset").disabled = !running;
+  $("ctl-mark-wrong").disabled = $("ctl-mark-missed").disabled = !running;
   drawSim(p);
-  $("ctl-status").textContent = running && p.simulated ? "Simulating, the inputs under the hand play the model"
-    : running ? `Running ${p.model}, effort levels from ${c.levels_from}`
+  const logged = c.log ? `. Logged to data/control-runs/${c.log}${c.marks ? `, ${c.marks} marked` : ""}` : "";
+  $("ctl-status").textContent = running && p.simulated ? `Simulating, the inputs under the hand play the model${logged}`
+    : running ? `Running ${p.model}, effort levels from ${c.levels_from}${logged}`
     : p.running ? `${p.model} is running without the control layer (started from another tab)` : "Stopped";
   if (p.error && running) $("ctl-error").textContent = p.error;
   if (running && c.step != null && c.step !== ctl.lastStep) {

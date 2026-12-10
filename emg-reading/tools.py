@@ -736,6 +736,13 @@ class Predictor(Tool):
                           control=True, simulated=True)
         period = SIM_STEP_S
         next_tick = time.perf_counter()
+        control.begin_log("simulated model", True)
+        try:
+            self._simulate_loop(classes, control, rest, period, next_tick)
+        finally:
+            control.end_log()
+
+    def _simulate_loop(self, classes, control, rest, period, next_tick):
         while not self._stop.is_set():
             label = self.sim["label"] or rest
             sure = min(max(self.sim["sure"], 0.0), 1.0)
@@ -757,6 +764,15 @@ class Predictor(Tool):
         self.state.update(model=name, classes=model["classes"], label=None, threshold=self.threshold,
                           control=control is not None)
         period = model["step_ms"] / 1000
+        if control is not None:
+            control.begin_log(name)
+        try:
+            self._run_loop(model, live, control, period)
+        finally:
+            if control is not None:
+                control.end_log()
+
+    def _run_loop(self, model, live, control, period):
         next_tick = time.perf_counter()
         while not self._stop.is_set():
             emg, filtered = self.recorder.window(live.win)
@@ -790,11 +806,22 @@ class Control:
     """control.Controller on the predictor's output, stepped inside the predictor's loop so the grip probabilities
     and the effort come from the same window. Parameters and the mapping (the rules) can change while it runs. Rules
     mode gets the model's own classes; the other modes get grip probabilities, a sign model's added up per grip
-    through sign_map."""
+    through sign_map.
 
-    def __init__(self, recorder, haptics=None):
+    Every run (a model or the simulated model) is logged to log_dir as one .jsonl: a header with the model, settings
+    and mapping, then each step's probabilities, effort and arm movement, the events (start, release, lock, ...),
+    setting changes and the user's marks. The steps are enough to replay a run through the controller with other
+    settings."""
+
+    def __init__(self, recorder, haptics=None, log_dir=None):
         self.recorder = recorder
         self.haptics = haptics
+        self.log_dir = log_dir
+        self._log = None
+        self._log_lock = threading.Lock()
+        self._t0 = 0.0
+        self._classes = None
+        self._last_event = None
         self.params = dict(DEFAULTS, mode="rules", **copy.deepcopy(HAPTIC_DEFAULTS))
         self.rules = split_rules(DEFAULT_RULES)
         self.state = {"params": self.params, "rules": self.rules}
@@ -828,11 +855,13 @@ class Control:
         self._map = None
         if self._controller is not None:
             self._controller.set_rules(self.rules)
+        self._write({"rules": self.rules})
 
     def set_params(self, params):
         self.params.update(params)
         if self._controller is not None:
             self._controller.params.update(params)
+        self._write({"params": params})
 
     def prepare_sim(self):
         """No session: effort and arm movement come from the page (Predictor.simulate)."""
@@ -847,6 +876,45 @@ class Control:
 
     def reset_counts(self):
         self.state.update(starts=0, releases=0, opens=0, locks=0, unlocks=0)
+        self.state["marks"] = 0
+        self._write({"reset_counts": True})
+
+    def begin_log(self, model, simulated=False):
+        """Opens the run's log; the predictor calls it when its loop starts and end_log when it stops."""
+        self.end_log()
+        self.state.update(marks=0, log=None)
+        if self.log_dir is None:
+            return
+        self.log_dir.mkdir(parents=True, exist_ok=True)
+        path = self.log_dir / f"{time.strftime('%Y-%m-%d_%H%M%S')}.jsonl"
+        with self._log_lock:
+            self._log = open(path, "w", encoding="utf-8")
+            self._t0 = time.monotonic()
+            self._classes = None
+            self._last_event = None
+        self.state["log"] = path.name
+        self._write({"run": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": model, "simulated": simulated,
+                     "levels_from": self.state.get("levels_from"), "params": self.params, "rules": self.rules})
+
+    def end_log(self):
+        # No counts here: the next run's prepare may already have reset them, the events have them anyway
+        self._write({"end": True})
+        with self._log_lock:
+            if self._log is not None:
+                self._log.close()
+                self._log = None
+
+    def _write(self, entry):
+        with self._log_lock:
+            if self._log is None:
+                return
+            entry = {"t": round(time.monotonic() - self._t0, 3), **entry}
+            self._log.write(json.dumps(entry, separators=(",", ":")) + "\n")
+
+    def mark(self, kind):
+        """The user flags what just happened (a wrong pick, a missed one) while testing; kept with the last event."""
+        self.state["marks"] = self.state.get("marks", 0) + 1
+        self._write({"mark": kind, "after": self._last_event})
 
     def step(self, emg, filtered, probs, dt, distance=None):
         n = self.recorder.env_len
@@ -866,6 +934,7 @@ class Control:
             for c, v in probs.items():
                 grips[self._map[c]] += v
             probs = grips
+        log_probs = probs
         out = self._controller.step(probs, e, dt, distance, moving)
         if self.haptics is not None and self.haptics.state["running"] and self.haptics.state.get("mode") == "combined":
             # Only confirmed events play, not each clench or flick counted on the way (Noah, 2026-11-05). The open
@@ -880,6 +949,20 @@ class Control:
                  shape=round(out.get("shape", 0.0), 2))
         if out["event"]:
             s[out["event"] + "s"] += 1
+        if self._log is not None:
+            if self._classes is None:
+                self._classes = list(log_probs)
+                self._write({"classes": self._classes, "dt": dt})
+            step = {"p": [round(float(log_probs.get(c, 0.0)), 3) for c in self._classes], "e": round(e, 3)}
+            if moving:
+                step["m"] = 1
+            if distance is not None:
+                step["d"] = round(distance, 2)
+            self._write(step)
+            if out["event"]:
+                self._last_event = {"event": out["event"], "grip": out["grip"], "t": round(time.monotonic() - self._t0, 3)}
+                self._write({"event": out["event"], "grip": out["grip"], "effort": round(e, 3),
+                             "closure": round(out["closure"], 3), "locked": out.get("locked", False)})
 
 
 class Contact(Tool):
@@ -1671,7 +1754,7 @@ class Tools:
         self.test = OutputTest(esp_lock)
         self.motor_noise = MotorNoise(recorder, esp_lock)
         self.predictor = Predictor(recorder)
-        self.control = Control(recorder, self.haptics)
+        self.control = Control(recorder, self.haptics, DATA_DIR / "control-runs")
         self.contact = Contact(self.predictor, self.control)
         self.haptics.touch = self.contact.touch
         self.haptics.friction = self.contact.touch_friction
