@@ -909,7 +909,7 @@ public class App : MonoBehaviour
             ui.root.SetParent(deskRoot, false);
             ui.root.SetLocalPositionAndRotation(card.root.localPosition, card.root.localRotation);
             ui.root.localScale = card.root.localScale;
-        });
+        }, () => settings.controlsCard);
     }
 
     void ToSimFloats(Vector3 world, float[] to, int at)

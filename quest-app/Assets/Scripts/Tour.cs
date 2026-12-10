@@ -5,9 +5,10 @@ using UnityEngine;
 
 // The first-start tour: one step at a time on a card behind the desk (where the cue card goes), each ticked off by
 // what the user does, with the control it needs pulsing. Then a check without hints: each item has to be done
-// alone within CheckS, and one that isn't goes back over its guided steps and is checked again, so the tour only
-// ends once the user did everything on their own. Started on the first start, from Help, or from the
-// laptop's VR tab, which sees the progress and each check's result (State, Results).
+// alone within CheckS, and one that isn't goes back over its guided steps and is checked again. Missed a second
+// time, it is marked not done and the tour moves on, so a patient who is stuck isn't held in a loop; the laptop's
+// VR tab sees the progress and each check's result (State, Results). Started on the first start, from Help, or
+// from the laptop.
 public class Tour
 {
     public class Step
@@ -39,7 +40,7 @@ public class Tour
     readonly Check[] checks;
     // Guided steps still to do, front first: the whole tour at the start, a check's review later
     readonly Queue<int> queue = new Queue<int>();
-    // Per check: "" not reached, "alone", "after help"
+    // Per check: "" not reached, "alone", "after help", "not done"
     readonly string[] results;
     int at = -1, checkAt = -1;
     bool reviewing;
@@ -64,9 +65,13 @@ public class Tour
         : checkAt >= 0 ? $"check {checkAt + 1} of {checks.Length}"
         : "";
 
-    public Tour(Material material, Step[] steps, Check[] checks, Action<Ui> place)
+    // Whether the controls card at the desk is on, for the closing line
+    readonly Func<bool> controlsCard;
+
+    public Tour(Material material, Step[] steps, Check[] checks, Action<Ui> place, Func<bool> controlsCard)
     {
         this.steps = steps;
+        this.controlsCard = controlsCard;
         this.checks = checks;
         results = new string[checks.Length];
         card = new Ui(material, false);
@@ -135,9 +140,15 @@ public class Tour
         checkStartedAt = Time.time;
     }
 
-    // Not done alone in time, or skipped: its guided steps again, then the same check
+    // Not done alone in time, or skipped: its guided steps again, then the same check; the second time, on to the next
     void Review()
     {
+        if (results[checkAt] == "after help")
+        {
+            results[checkAt] = "not done";
+            NextCheck();
+            return;
+        }
         results[checkAt] = "after help";
         reviewing = true;
         reviewNoteUntil = Time.time + ReviewNoteS;
@@ -158,9 +169,9 @@ public class Tour
         if (finishedAt >= 0)
         {
             count.text = "";
-            int helped = Array.FindAll(results, r => r == "after help").Length;
-            body.text = (helped == 0 ? "All done, everything without help. " : "All done. ") +
-                        "Help in the menu has it again, and the controls card at the desk's corner.";
+            bool alone = Array.TrueForAll(results, r => r == "alone");
+            body.text = (alone ? "All done, everything without help. " : "All done. ") + "Help in the menu has it again" +
+                        (controlsCard() ? ", and the controls card at the desk's corner." : ".");
             if (Time.time - finishedAt > DoneShownS) End();
             return false;
         }
