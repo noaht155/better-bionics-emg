@@ -372,7 +372,7 @@ let cue = null;
 
 function cuePoses() {
   const poses = [];
-  for (const r of ctl.rules?.relaxed || []) if (!ACTIONS[r.action] && !poses.some((p) => p.pose === r.action)) poses.push({ pose: r.action, trigger: r.trigger, how: r.how });
+  for (const r of ctl.rules?.relaxed || []) if (!ACTIONS[r.action] && !poses.some((p) => p.pose === r.action)) poses.push({ pose: r.action, trigger: r.trigger, how: r.how, value: r.value });
   return poses;
 }
 
@@ -391,13 +391,14 @@ function startCues() {
   nextCue();
 }
 
-function cuePhase(phase, seconds, text) {
+// The headset's board shows the same title and line while the test runs
+function cuePhase(phase, seconds, title, sub) {
   cue.phase = phase;
   cue.began = performance.now();
   cue.until = cue.began + seconds * 1000;
-  $("ctl-cue").innerHTML = text;
+  $("ctl-cue").innerHTML = `${title}<small>${sub}</small>`;
   flashOnChange($("ctl-cue"), `${cue.at} ${phase}`);
-  post("/api/control/cue", { cue: `${phase} ${cue.plan[cue.at]?.pose ?? ""}`.trim() }).catch(() => {});
+  post("/api/control/cue", { cue: `${phase} ${cue.plan[cue.at]?.pose ?? ""}`.trim(), title, sub }).catch(() => {});
 }
 
 function nextCue() {
@@ -406,15 +407,16 @@ function nextCue() {
   const p = cue.plan[cue.at];
   cue.result = cue.results.find((r) => r.pose === p.pose);
   cue.result.tries++;
-  cuePhase("pick", Number($("ctl-cue-s").value) || 6, `${actionLabel(p.pose)}<small>${cue.at + 1} of ${cue.plan.length}: ${nice(p.trigger)}, ${p.how}</small>`);
+  const how = p.how === "held" ? "held" : p.value === 1 ? "once" : `${p.value} times`;
+  cuePhase("pick", Number($("ctl-cue-s").value) || 6, actionLabel(p.pose), `${cue.at + 1} of ${cue.plan.length}: ${className(p.trigger)}, ${how}`);
 }
 
 function cueRelease() {
-  cuePhase("release", Number($("ctl-cue-s").value) || 6, "release<small>back to relaxed</small>");
+  cuePhase("release", Number($("ctl-cue-s").value) || 6, "release", "back to relaxed");
 }
 
 function cueRelax() {
-  cuePhase("relax", CUE_RELAX_S, "relax<small>nothing should be picked, the arm may move</small>");
+  cuePhase("relax", CUE_RELAX_S, "relax", "nothing should be picked, the arm may move");
 }
 
 function endCues(finished) {
@@ -455,7 +457,7 @@ function cueTick(c, running) {
     if (active && c.grip === r.pose) {
       r.hits++;
       r.times.push(Math.round(s * 100) / 100);
-      return cuePhase("hold", CUE_HOLD_S, `hold ${actionLabel(r.pose)}<small>keep it</small>`);
+      return cuePhase("hold", CUE_HOLD_S, `hold ${actionLabel(r.pose)}`, "keep it");
     }
     if (started) r.wrong++;
     if (now > cue.until) return active ? cueRelease() : cueRelax();

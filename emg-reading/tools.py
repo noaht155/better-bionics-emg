@@ -882,7 +882,7 @@ class Control:
     def begin_log(self, model, simulated=False):
         """Opens the run's log; the predictor calls it when its loop starts and end_log when it stops."""
         self.end_log()
-        self.state.update(marks=0, log=None)
+        self.state.update(marks=0, log=None, cue_shown=None)
         if self.log_dir is None:
             return
         self.log_dir.mkdir(parents=True, exist_ok=True)
@@ -911,8 +911,10 @@ class Control:
             entry = {"t": round(time.monotonic() - self._t0, 3), **entry}
             self._log.write(json.dumps(entry, separators=(",", ":")) + "\n")
 
-    def note_cue(self, cue, result=None):
-        """The cued test's cues and its scores, so the steps around each cue can be found again."""
+    def note_cue(self, cue, result=None, title="", sub=""):
+        """The cued test's cues and its scores, so the steps around each cue can be found again. The cue shown stays
+        in the state for the headset's board until the test ends."""
+        self.state["cue_shown"] = None if cue == "end" else {"title": title, "sub": sub, "at": time.monotonic()}
         self._write({"cue": cue, "result": result} if result is not None else {"cue": cue})
 
     def mark(self, kind):
@@ -1126,6 +1128,11 @@ class Contact(Tool):
             title, sub = f"{nice(c.get('grip')) or 'relaxed'} {round(100 * closure)} %", "blending, closest grip and closure"
         else:
             title, sub = "relaxed", "waiting for a grip"
+        # A cued test runs on the Control tab: its cue in front, what the hand does under it. A cue lasts 20 s at
+        # most, one older than that is from a page closed during the test
+        shown = c.get("cue_shown")
+        if shown and time.monotonic() - shown["at"] < 25:
+            title, sub = shown["title"], f"{shown['sub']}. Hand: {title}"
         distance = c.get("distance")
         return {"classes": [nice(k) for k in classes], "probs": probs, "threshold": float(p.get("threshold") or 0.0),
                 "title": title, "sub": sub, "effort": float(c.get("effort") or 0.0), "closure": closure,

@@ -70,6 +70,21 @@ def test_quest_gets_the_control_output_and_shared_settings():
     assert not c.quest_frame()["driven"]
 
 
+def test_quest_board_shows_the_cued_test(monkeypatch):
+    """While the Control tab's cued test runs, the headset's board leads with its cue; an old one is dropped."""
+    import time
+    c = contact()
+    c.predictor.state.update(classes=["rest", "fist"], probs={"rest": 0.2, "fist": 0.8}, threshold=0.7)
+    c.control.state.update(state="active", closure=0.5)
+    board = c._quest_control(True)
+    assert board["title"] == "fist 50 %"
+    c.control.state["cue_shown"] = {"title": "Pinch", "sub": "1 of 4", "at": time.monotonic()}
+    board = c._quest_control(True)
+    assert board["title"] == "Pinch" and board["sub"] == "1 of 4. Hand: fist 50 %"
+    c.control.state["cue_shown"]["at"] -= 60
+    assert c._quest_control(True)["title"] == "fist 50 %"
+
+
 def test_quest_touch_drives_the_haptics_while_fresh(monkeypatch):
     c = contact()
     assert c.touch() == (0.0, None)

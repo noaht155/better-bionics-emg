@@ -400,6 +400,9 @@ class ControlMark(BaseModel):
 class ControlCue(BaseModel):
     """The Control tab's cued test: the cue shown now, or the scores at its end."""
     cue: str = Field("", max_length=80)
+    # What the page shows for it, also put on the headset's board
+    title: str = Field("", max_length=80)
+    sub: str = Field("", max_length=120)
     result: dict | None = None
 
 
@@ -1285,7 +1288,7 @@ def make_app(recorder, band, camera, tools, lan=True, serving=False):
 
     @app.post("/api/control/cue")
     def control_cue(cue: ControlCue):
-        tools.control.note_cue(cue.cue, cue.result)
+        tools.control.note_cue(cue.cue, cue.result, cue.title, cue.sub)
         return {"ok": True}
 
     @app.post("/api/control/rules")
