@@ -527,21 +527,8 @@
         <p class="muted">The motors play a rule's haptic once it fires, and follow the force while the 3D hand touches something.</p>
         <p class="muted help">Picks start as the grip's code: fist one long, pinch one short, tripod two, key three,
           point two long; release a fading buzz; lock and unlock a sweep round the band. Otherwise, while the hand in 3D contact touches something (object or desk), they vibrate with the
-          force it presses with and pulse on top as the surface's settings below say.</p>
+          force it presses with and pulse on top at each surface's rate, set on the 3D contact page.</p>
         <div id="ctl-haptic-params"></div>
-        <h2>Surfaces</h2>
-        <p class="muted">How each kind of surface feels while the hand presses on it, and what is made of it. Saved
-          with the profile.</p>
-        <div id="ctl-surface-params"></div>
-        <p class="muted">Record keeps a surface's settings as they are now, with the note, so the ones that felt
-          right can be found again; Record all surfaces notes the whole set.</p>
-        <p class="muted help">Every record keeps all four rates. Use
-          puts a record's rates back.</p>
-        <div class="row"><label>Note <input id="ctl-try-note" placeholder="how it felt"></label></div>
-        <div class="controls"><button id="ctl-record-all">Record all surfaces</button></div>
-        <p id="ctl-try-error" class="error"></p>
-        <div class="table-scroll"><table id="ctl-tries"></table></div>
-        <div class="controls"><button id="ctl-tries-csv">Export CSV</button></div>
         <details id="ctl-advanced">
           <summary>Advanced</summary>
           <div id="ctl-params"></div>
@@ -596,13 +583,15 @@
           jump it to the next section, Shift and arrows slide it along gripping, Rub along slides it to the other end.
           Gradient swaps the rail for one whose friction runs smoothly from section to section, so what lies between
           can be felt. Colour and pulse rate both follow friction everywhere: between two surfaces' frictions, between
-          their colours and rates. The settings below follow the surface being felt; they are the
-          same as under Surfaces on Grip control.</p>
+          their colours and rates. The settings below follow the surface being felt and are saved
+          with the profile. Record keeps a surface's rate with the note, so the ones that felt right can be found again;
+          Use puts a record's rates back.</p>
         <div class="row narrow"><label>Surface <select id="ctl-contact-surface"></select></label></div>
         <div id="ctl-contact-surface-params"></div>
         <div class="row"><label>Note <input id="ctl-contact-note" placeholder="how it felt"></label></div>
         <div class="controls"><button id="ctl-contact-record">Record this surface</button>
-          <button id="ctl-contact-record-all">Record all surfaces</button></div>
+          <button id="ctl-contact-record-all">Record all surfaces</button>
+          <button id="ctl-contact-tries-csv">Export CSV</button></div>
         <p id="ctl-contact-try-error" class="error"></p>
         <div class="table-scroll"><table id="ctl-contact-tries"></table></div>
         <h2>Object</h2>

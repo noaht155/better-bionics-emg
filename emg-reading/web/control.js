@@ -51,24 +51,7 @@ const SURFACE_PARAMS = [
   { key: "hz", label: "Pulses Hz", min: 0.5, max: 8, step: 0.5, help: "pulses per second, on at the force's duty and off in between: fast for slippery, slow for rough" },
 ];
 
-function buildSurfaces() {
-  const of = config.surfaces?.of || {};
-  const names = Object.keys(ctl.params.surfaces || {});
-  $("ctl-surface-params").innerHTML = names.map((s) => {
-    const things = Object.keys(of).filter((k) => of[k] === s).join(", ");
-    return `<p class="ctl-surface"><b>${s}</b>${things ? ` <span class="muted">${things}</span>` : ""}
-      <button data-record="${s}">Record</button></p><div id="ctl-surface-${s}"></div>`;
-  }).join("");
-  names.forEach((s, i) => {
-    const defs = i === 0 ? SURFACE_PARAMS : SURFACE_PARAMS.map((d) => ({ ...d, help: "" }));
-    buildParams($(`ctl-surface-${s}`), defs, `ctl-surface-${s}-`, () => ctl.params.surfaces[s], editedParams);
-  });
-}
-
 function showSurfaces() {
-  for (const s of Object.keys(ctl.params.surfaces || {})) {
-    if ($(`ctl-surface-${s}`)) showParams(SURFACE_PARAMS, `ctl-surface-${s}-`, ctl.params.surfaces[s]);
-  }
   showContactSurface();
 }
 // A rule's haptic as settings (haptics.haptic_settings). The smart settings (times, length, speed) set the ms, the
@@ -902,7 +885,6 @@ function drawControl(c, p) {
     buildParams($("ctl-basic"), BASIC_PARAMS, "ctl-", () => ctl.params, editedParams);
     buildParams($("ctl-params"), ADVANCED_PARAMS, "ctl-", () => ctl.params, editedParams);
     buildParams($("ctl-haptic-params"), HAPTIC_PARAMS, "ctl-", () => ctl.params, editedParams);
-    buildSurfaces();
     buildContactSurface();
     showControlParams();
   }
@@ -961,7 +943,6 @@ async function loadSurfaceTries() {
   } catch {
     return;
   }
-  $("ctl-tries").innerHTML = triesTable(surfaceTries.map((t, i) => [t, i]));
   showContactTries();
 }
 
@@ -984,9 +965,7 @@ async function recordSurface(s, noteId, errorId) {
   }
 }
 
-$("ctl-surface-params").addEventListener("click", (e) => recordSurface(e.target.dataset.record, "ctl-try-note", "ctl-try-error"));
 $("ctl-contact-record").addEventListener("click", () => recordSurface($("ctl-contact-surface").value, "ctl-contact-note", "ctl-contact-try-error"));
-$("ctl-record-all").addEventListener("click", () => recordSurface("all", "ctl-try-note", "ctl-try-error"));
 $("ctl-contact-record-all").addEventListener("click", () => recordSurface("all", "ctl-contact-note", "ctl-contact-try-error"));
 
 // A first click arms the button, the second deletes
@@ -997,8 +976,7 @@ async function deleteTry(button) {
     return;
   }
   const t = surfaceTries[button.dataset.delete];
-  const errorId = $("ctl-contact-page").hidden ? "ctl-try-error" : "ctl-contact-try-error";
-  if (t) await postShowing("/api/surface-tries/delete", { index: Number(button.dataset.delete), at: t.at }, errorId);
+  if (t) await postShowing("/api/surface-tries/delete", { index: Number(button.dataset.delete), at: t.at }, "ctl-contact-try-error");
   loadSurfaceTries();
 }
 
@@ -1014,12 +992,11 @@ function useTry(e) {
   showSurfaces();
   editedParams();
 }
-$("ctl-tries").addEventListener("click", useTry);
 $("ctl-contact-tries").addEventListener("click", useTry);
 
 loadSurfaceTries();
 
-$("ctl-tries-csv").addEventListener("click", () => { window.location.href = "/api/surface-tries.csv"; });
+$("ctl-contact-tries-csv").addEventListener("click", () => { window.location.href = "/api/surface-tries.csv"; });
 
 // Test touch (app /api/contact/test-touch): the 3D hand grips the rail at a section number (0 slippery to 3 rough,
 // fractions between) at a pressure
@@ -1123,7 +1100,11 @@ document.addEventListener("keydown", (e) => {
 // The 3D contact page's haptics: what the motors play, and the settings of the surface being felt to tune and record
 function buildContactSurface() {
   const names = Object.keys(ctl.params.surfaces || {});
-  $("ctl-contact-surface").innerHTML = names.map((s) => `<option>${s}</option>`).join("");
+  const of = config.surfaces?.of || {};
+  $("ctl-contact-surface").innerHTML = names.map((s) => {
+    const things = Object.keys(of).filter((k) => of[k] === s).join(", ");
+    return `<option value="${s}">${s}${things ? `: ${things}` : ""}</option>`;
+  }).join("");
   $("ctl-contact-surface").value = "normal";
   buildParams($("ctl-contact-surface-params"), SURFACE_PARAMS, "ctl-csurf-", () => ctl.params.surfaces[$("ctl-contact-surface").value], () => {
     showSurfaces();
