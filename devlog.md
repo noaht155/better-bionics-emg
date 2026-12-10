@@ -3072,8 +3072,11 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   together. Uncalibrated scores swing with the seed (20 to 97) and don't matter since the app always calibrates. All near the ceiling on one session without re-donning: needs a second session after taking the
   socket off and on.
   Band models don't carry over to the socket: record fresh sessions and keep them apart from band sessions.
-- The "hum" that paused the second session (ch 1, 82 uV) was the loose pad's broadband noise reaching the 60 Hz
-  estimate, not mains. A hum warning on a channel with no 60 Hz peak means a pad off the skin.
+- The "hum" that paused the second session (ch 1, 82 uV) came from the loose pad. Corrected 2026-12-10: the
+  estimate (`quality.line_rms`) subtracts the floor around 60 Hz, so broadband noise alone reads about 6 uV on
+  100 uV white noise, and the share of seconds over 80 uV is the same with a mean floor on the 12-01 and 12-04
+  sessions. A loose pad more likely picks up real mains through its higher impedance. Either way a hum warning
+  on one channel means check that pad.
 - Sessions can be kept out of training (Noah): `data/excluded.json`, session name to reason, read by
   `dataset.excluded`. Kept outside session.json so the hub's copy stays byte for byte what the device sent (sync
   compares sizes). `good_sessions`, `ml.evaluate --signs`, the LDA and sign network training refuse or skip them; the
@@ -3110,6 +3113,18 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   didn't show" is on the headset side (old build, or no panel open) or needs scrolling, not the page.
 - Tour: a check missed a second time is marked not done and the tour moves on instead of looping (patients).
 - Control's model output shows class names as people say them (thumb out, wrist bend for notsign).
+- Every Control run (model or simulated) is logged to `data/control-runs/<time>.jsonl`: settings and mapping,
+  every step's class probabilities, effort and arm movement, events, setting changes, cues and marks. Wrong (w)
+  and Missed (m) on the Control tab mark a bad or missing pick while testing. Replaces the old websocket logger;
+  `diagnostics/live_control/run_replay.py RUN [key=value]` (local) reruns a log through the control layer with
+  other settings, so tuning can be checked on real runs without the band. Replay of a simulated run matched.
+- Cued test on the Control tab: each pose the mapping picks while relaxed, random order, rounds set: pick it,
+  hold 2 s, release, 4 s relaxed. Scores per pose (picked, time to pick, wrong picks, dropped, release time) and
+  false picks while relaxed; cues and scores go into the run's log. The headset's board shows the cue while it
+  runs, no Quest rebuild needed.
+- Feel test on the Haptics tab: each motor switched on climbs from 5 % in 5 % steps every 1.2 s until Felt it (or
+  space); the highest of them is offered as the lowest duty for the Control profile. Up-ramps read a little high
+  from reaction time.
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 
@@ -3137,7 +3152,7 @@ Now: control on the signs
   against fewer votes, and whether pinch closes far enough at gain 1.5 (per-grip max levels or a higher gain).
   Try the distance check and rest_or_class release live (retrain the LDA first).
 - Blend mode live: calibrate with a short protocol A session first, tune with the live loop (set settings over
-  the API, Noah tests). Then log Control runs to a file and a cued live test with scores.
+  the API, Noah tests). Run logs and the cued test are in (2026-12-10): use the cued test for scores.
 - Measure false grips per minute in everyday activity, and a "hold to switch" rule.
 - Grip shape tweaks on the arm (2026-11-30): recalibrate first, then check thumb out and little out read reliably while holding, is 30 % the
   right span, and per-grip variants (thumb position) if the generic open/fist direction isn't what the boss meant.
@@ -3195,7 +3210,7 @@ Now: band
 
 Now: haptics
 - Motors: firmware 0.2.1 is flashed and channels 0 and 1 follow the duty. When the ULN2003, MOSFETs or LEDs go
-  back on, set `OUTPUTS_INVERTED` to false. Still to measure: lowest duty that starts a motor (the haptics floor),
+  back on, set `OUTPUTS_INVERTED` to false. Still to measure: lowest duty that starts a motor (the haptics floor, Feel test on the Haptics tab),
   how many levels can be told apart (then set effort mode's lowest duty on the Control tab), and EMG spectra with the motors off and on to see if they show up.
 - Control haptics on the motors: tune the four surface profiles until slippery, smooth, normal and rough feel
   different, then on the headset (rebuild with `build.sh`). Record the ones that feel right with the surface's
