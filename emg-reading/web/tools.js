@@ -412,6 +412,36 @@ $("noise-start").addEventListener("click", () => postShowing("/api/motor-noise",
   { task: $("noise-task").value, ...linkBody() }, "noise-error"));
 $("noise-stop").addEventListener("click", () => postShowing("/api/motor-noise/stop", undefined, "noise-error"));
 
+$("feel-start").addEventListener("click", () => postShowing("/api/feel-test", linkBody(), "feel-error"));
+$("feel-felt").addEventListener("click", () => post("/api/feel-test/felt").catch(() => {}));
+$("feel-stop").addEventListener("click", () => postShowing("/api/feel-test/stop", undefined, "feel-error"));
+$("feel-use").addEventListener("click", () => {
+  const floor = state?.tools?.feel?.suggest;
+  if (floor == null || !ctl.params) return;
+  ctl.params.haptic_floor = floor;
+  showControlParams();
+  editedParams();
+  $("feel-prompt").textContent = `Lowest duty set to ${floor} % on the Control tab, Save the profile there to keep it.`;
+});
+document.addEventListener("keydown", (e) => {
+  if (currentTab !== "haptics" || e.key !== " " || e.repeat || !state?.tools?.feel?.running) return;
+  if (e.target.closest("input, select, textarea, button")) return;
+  e.preventDefault();
+  post("/api/feel-test/felt").catch(() => {});
+});
+
+function drawFeel(t) {
+  $("feel-start").disabled = t.running;
+  $("feel-felt").disabled = $("feel-stop").disabled = !t.running;
+  if (t.running) $("feel-prompt").textContent = t.output == null ? "Next motor..." : `Motor ${t.output}: ${t.duty} %`;
+  else if ($("feel-prompt").textContent.startsWith("Motor") || $("feel-prompt").textContent.startsWith("Next")) $("feel-prompt").textContent = "";
+  if (t.error) $("feel-error").textContent = t.error;
+  const results = Object.entries(t.results || {});
+  $("feel-result").textContent = results.map(([k, d]) => `motor ${k}: ${d == null ? "not felt up to 100 %" : `${d} %`}`).join("\n")
+    + (t.suggest != null ? `\nlowest duty for the haptics: ${t.suggest} %` : "");
+  $("feel-use").hidden = t.running || t.suggest == null;
+}
+
 function drawMotorNoise(t) {
   $("noise-start").disabled = t.running || !!state.session;
   $("noise-stop").disabled = !t.running;
@@ -1108,6 +1138,7 @@ function drawTools() {
   drawDelayTool(t.flash, "flash");
   drawHum(t.hum);
   drawMotorNoise(t.motor_noise);
+  drawFeel(t.feel);
   const jobs = trainOnHub() ? hubJobs || IDLE_JOBS : t;
   drawTrain(jobs.trainer);
   drawPredictor(t.predictor);

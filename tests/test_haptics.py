@@ -244,3 +244,54 @@ def test_motors_switched_off_stay_off(monkeypatch, tmp_path):
     assert on and all(d[0] == 0 and d[3] == 0 for d in on[:3])
     after = sent[switched:]
     assert all(d[6] == 0 for d in after) and any(d[0] > 0 for d in after)
+
+
+def test_feel_test_finds_each_motors_lowest_duty(monkeypatch):
+    """Each motor switched on climbs until felt; one never felt reads None; the suggestion is the highest found."""
+    import threading
+    import time
+    from types import SimpleNamespace
+    import tools
+
+    sent = []
+
+    class FakeEsp:
+        link = SimpleNamespace(name="fake")
+
+        def __init__(self, port, wifi):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            pass
+
+        def set_outputs(self, duties):
+            sent.append(list(duties))
+
+        def off(self):
+            sent.append([0] * len(tools.OUTPUTS))
+
+    monkeypatch.setattr(tools, "Esp32", FakeEsp)
+    monkeypatch.setattr(tools, "outputs_off", lambda: [0, 1, 2, 3, 4])
+    monkeypatch.setattr(tools, "FEEL_STEP_S", 0.05)
+    monkeypatch.setattr(tools, "FEEL_GAP_S", 0.0)
+    lock = threading.Lock()
+    feel = tools.FeelTest(lock)
+    felt_at = {5: 30}
+
+    def user():
+        while feel.state["running"]:
+            if feel.state.get("duty") == felt_at.get(feel.state.get("output")):
+                feel.felt()
+            time.sleep(0.001)
+
+    feel.start(None, None)
+    threading.Thread(target=user, daemon=True).start()
+    feel.join(10)
+    assert not feel.state["running"] and feel.state["error"] is None
+    assert feel.state["results"] == {5: 30, 6: None} and feel.state["suggest"] == 30
+    # Only the motor under test runs, and everything ends off with the ESP32 free again
+    assert all(sum(1 for d in duties if d) <= 1 for duties in sent) and not any(sent[-1])
+    assert not lock.locked()

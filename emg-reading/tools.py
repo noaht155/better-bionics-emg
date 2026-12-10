@@ -604,6 +604,73 @@ class OutputTest(Tool):
             self.esp_lock.release()
 
 
+# Feel test: each motor's duty climbs from FEEL_START in FEEL_STEP steps of FEEL_STEP_S until the user feels it. Each
+# step is under the ESP32's 2 s watchdog, so the motor never drops out between them
+FEEL_START, FEEL_STEP, FEEL_STEP_S, FEEL_GAP_S = 5, 5, 1.2, 1.5
+
+
+class FeelTest(Tool):
+    """Haptics tab: the lowest duty each motor switched on is felt at, for the haptics' lowest duty. Needs the
+    haptics stopped, they share the ESP32."""
+
+    def __init__(self, esp_lock):
+        super().__init__()
+        self.esp_lock = esp_lock
+        self._stop = threading.Event()
+        self._felt = threading.Event()
+
+    def start(self, port, wifi):
+        outputs = [k for k in range(len(OUTPUTS)) if k not in outputs_off()]
+        if not outputs:
+            raise ValueError("every motor is switched off")
+        if not self.esp_lock.acquire(blocking=False):
+            raise ValueError("stop the haptics first")
+        self._stop.clear()
+        try:
+            self._launch(self._run, outputs, port, wifi)
+        except ValueError:
+            self.esp_lock.release()
+            raise
+
+    def felt(self):
+        self._felt.set()
+
+    def stop(self):
+        self._stop.set()
+
+    def _run(self, outputs, port, wifi):
+        self.state.update(results={}, suggest=None, output=None, duty=None)
+        try:
+            with Esp32(port, wifi) as esp:
+                esp.off()
+                for k in outputs:
+                    if self._stop.is_set():
+                        break
+                    self.state["results"][k] = self._ramp(esp, k)
+                    esp.off()
+                    self.state.update(output=None, duty=None)
+                    self._stop.wait(FEEL_GAP_S)
+                esp.off()
+        finally:
+            self.esp_lock.release()
+        found = [d for d in self.state["results"].values() if d is not None]
+        # One lowest duty for all motors, so the weakest one has to be felt too
+        self.state["suggest"] = max(found) if found and not self._stop.is_set() else None
+
+    def _ramp(self, esp, k):
+        self._felt.clear()
+        for duty in range(FEEL_START, 101, FEEL_STEP):
+            if self._stop.is_set():
+                return None
+            duties = [0] * len(OUTPUTS)
+            duties[k] = duty
+            esp.set_outputs(duties)
+            self.state.update(output=k, duty=duty)
+            if self._felt.wait(FEEL_STEP_S):
+                return duty
+        return None
+
+
 class MotorNoise(Tool):
     """Motor noise test (Haptics tab): runs motor_noise.schedule on the ESP32 while the band records, then saves
     and analyses it. Needs the haptics stopped, they share the ESP32."""
@@ -1764,6 +1831,7 @@ class Tools:
         self.haptics = Haptics(recorder, esp_lock)
         self.test = OutputTest(esp_lock)
         self.motor_noise = MotorNoise(recorder, esp_lock)
+        self.feel = FeelTest(esp_lock)
         self.predictor = Predictor(recorder)
         self.control = Control(recorder, self.haptics, DATA_DIR / "control-runs")
         self.contact = Contact(self.predictor, self.control)
@@ -1798,7 +1866,7 @@ class Tools:
         now = time.time()
         out = {}
         for name in ("check", "wifi", "calibration", "haptics", "test", "predictor", "trainer", "network", "control",
-                     "cursor", "sync", "backup", "sync_watch", "round_trip", "flash", "hum", "motor_noise",
+                     "cursor", "sync", "backup", "sync_watch", "round_trip", "flash", "hum", "motor_noise", "feel",
                      "hub_calibration", "contact"):
             state = dict(getattr(self, name).state)
             if state.get("until"):

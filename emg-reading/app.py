@@ -173,6 +173,11 @@ class HumTestSettings(BaseModel):
     seconds: float = Field(60, ge=5, le=120)
 
 
+class EspLink(BaseModel):
+    port: str | None = None
+    wifi: str | None = None
+
+
 class MotorNoiseSettings(BaseModel):
     task: str
     port: str | None = None
@@ -900,6 +905,24 @@ def make_app(recorder, band, camera, tools, lan=True, serving=False):
             tools.motor_noise.start(settings.task, settings.port, settings.wifi)
         except ValueError as e:
             refuse(e)
+        return {"ok": True}
+
+    @app.post("/api/feel-test")
+    def feel_test_start(link: EspLink):
+        try:
+            tools.feel.start(link.port, link.wifi)
+        except ValueError as e:
+            refuse(e)
+        return {"ok": True}
+
+    @app.post("/api/feel-test/felt")
+    def feel_test_felt():
+        tools.feel.felt()
+        return {"ok": True}
+
+    @app.post("/api/feel-test/stop")
+    def feel_test_stop():
+        tools.feel.stop()
         return {"ok": True}
 
     @app.post("/api/motor-noise/stop")

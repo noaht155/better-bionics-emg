@@ -746,6 +746,16 @@
     <p id="hap-error" class="error"></p>
     <canvas id="outputs" width="900" height="260"></canvas>
     <pre id="esp-log"></pre>
+    <h2>Feel test</h2>
+    <p class="muted">The lowest duty each motor is felt at. Press Felt it (or space) as soon as you feel the motor.</p>
+    <p class="muted help">With the motors where they sit in use and the haptics stopped, each motor switched on climbs
+      from 5 % in 5 % steps every 1.2 s until you feel it. The lowest duty for the haptics is the highest of them, so
+      every motor is felt; Use it sets it on the Control tab's profile (Save there to keep it).</p>
+    <div class="controls"><button id="feel-start">Run</button><button id="feel-felt" class="primary">Felt it (space)</button>
+      <button id="feel-stop">Cancel</button><button id="feel-use" hidden>Use it</button></div>
+    <p id="feel-prompt"></p>
+    <p id="feel-error" class="error"></p>
+    <pre id="feel-result"></pre>
     <h2>Motor noise test</h2>
     <p class="muted">Do the motors show up in the EMG, and only while squeezing?</p>
     <p class="muted help">With the band and the motors on as
