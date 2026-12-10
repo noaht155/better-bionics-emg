@@ -355,6 +355,12 @@ h2 {
   text-transform: uppercase;
   color: var(--muted);
 }
+.help-toggle {
+  width: 20px; height: 20px; padding: 0; margin-left: 8px; border-radius: 2px; vertical-align: middle;
+  font: 500 11px var(--font-mono); letter-spacing: 0; color: var(--muted);
+}
+h2 .help-toggle { margin-left: 0; }
+.help-toggle[aria-expanded=true] { color: var(--text); border-color: var(--text); }
 h2::before { counter-increment: label; content: counter(label, decimal-leading-zero) " /"; color: var(--accent); }
 h2::after {
   content: "";

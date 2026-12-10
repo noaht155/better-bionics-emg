@@ -240,7 +240,8 @@
 <main id="tab-vr" class="tab single" hidden>
   <section>
     <h1>VR</h1>
-    <p class="muted">What the person in the headset sees, drawn here from the headset's own simulation. The prosthetic
+    <p class="muted">What the person in the headset sees, drawn here from the headset's own simulation.</p>
+    <p class="muted help">The prosthetic
       hand follows the control layer while a model or the simulated model runs; the free hand is on the controller.
       Settings here and in the headset are the same ones. The Quest connects over USB when this app runs.</p>
     <div class="contact-layout">
@@ -300,7 +301,8 @@
 <main id="tab-hum" class="tab single" hidden>
   <section>
     <h1>Hum</h1>
-    <p class="muted">The warning bar shows the mains hum each pad picks up before the filter. Whether that matters
+    <p class="muted">The warning bar shows the mains hum each pad picks up before the filter.</p>
+    <p class="muted help">Whether that matters
       depends on how much of it gets past the filter compared with the signal the models and haptics see. Read it
       with the arm relaxed: that is when the signal is smallest and hum counts most.</p>
     <h2>Per channel</h2>
@@ -321,7 +323,8 @@
 <main id="tab-calibrate" class="tab single" hidden>
   <section>
     <h1>Calibration</h1>
-    <p class="muted">For troubleshooting. Normally the haptics take their levels from the session the running model was
+    <p class="muted">For troubleshooting.</p>
+    <p class="muted help">Normally the haptics take their levels from the session the running model was
       calibrated on (every rest cue in every posture and every grip), and start by themselves with the model. This
       measures each channel's rest and squeeze level from a short recording instead and saves calibration.json, which
       Start haptics on the Haptics tab uses. The rest level is set high (99th percentile of the rest times 1.5) so the
@@ -344,7 +347,8 @@
   <section>
     <h1>Train</h1>
     <p class="muted">Every model trains here: LDA (seconds, on the CPU) or the ring network (on the GPU, only on the
-      training desktop, needs torch). Both use 200 ms windows of the filtered EMG. Grip sessions (protocols A to D)
+      training desktop, needs torch).</p>
+    <p class="muted help">Both use 200 ms windows of the filtered EMG. Grip sessions (protocols A to D)
       and sign sessions (E and F) train separate models, so they can't be ticked together.</p>
     <div id="train-where" class="row filters" hidden>
       <label class="check"><input type="radio" name="train-where" value="here" checked> This computer</label>
@@ -391,7 +395,8 @@
     <details id="net-log-box" class="log" hidden><summary>Log <span id="net-log-last"></span></summary><pre id="net-lines"></pre></details>
     <h2>Calibrate a network</h2>
     <p class="muted">Fits the per-person transform and the output layer on the chosen repetitions of a session recorded
-      at the current band position, scores it on the other repetitions and saves the calibrated network. A sign
+      at the current band position, scores it on the other repetitions and saves the calibrated network.</p>
+    <p class="muted help">A sign
       network takes a sign session; there the repetitions are its rounds (round 1 is the first time each sign comes up
       in each posture). LDA models don't need this, train one on the new session instead.</p>
     <div class="row narrow">
@@ -448,7 +453,8 @@
 <main id="tab-control" class="tab single" hidden>
   <section id="ctl-main">
     <h1>Grip control</h1>
-    <p class="muted">The model's output drives a virtual hand. Effort is each channel's envelope scaled between the rest
+    <p class="muted">The model's output drives a virtual hand.</p>
+    <p class="muted help">Effort is each channel's envelope scaled between the rest
       and max levels of the model's newest training session, or the session a network was calibrated on (the haptics'
       levels), mean over the channels with pad contact. In rules mode the mapping says which pattern picks which pose;
       while a pose is held, squeezing closes the hand in proportion to effort. Every setting applies straight away
@@ -518,9 +524,9 @@
             grip from the held rules.</small>
         </div>
         <h2>Haptics</h2>
-        <p class="muted">The motors play a rule's haptic once it fires (picks start as the grip's code: fist one long,
-          pinch one short, tripod two, key three, point two long; release a fading buzz; lock and unlock a sweep round
-          the band). Otherwise, while the hand in 3D contact touches something (object or desk), they vibrate with the
+        <p class="muted">The motors play a rule's haptic once it fires, and follow the force while the 3D hand touches something.</p>
+        <p class="muted help">Picks start as the grip's code: fist one long, pinch one short, tripod two, key three,
+          point two long; release a fading buzz; lock and unlock a sweep round the band. Otherwise, while the hand in 3D contact touches something (object or desk), they vibrate with the
           force it presses with and pulse on top as the surface's settings below say.</p>
         <div id="ctl-haptic-params"></div>
         <h2>Surfaces</h2>
@@ -528,7 +534,8 @@
           with the profile.</p>
         <div id="ctl-surface-params"></div>
         <p class="muted">Record keeps a surface's settings as they are now, with the note, so the ones that felt
-          right can be found again; Record all surfaces notes the whole set. Every record keeps all four rates. Use
+          right can be found again; Record all surfaces notes the whole set.</p>
+        <p class="muted help">Every record keeps all four rates. Use
           puts a record's rates back.</p>
         <div class="row"><label>Note <input id="ctl-try-note" placeholder="how it felt"></label></div>
         <div class="controls"><button id="ctl-record-all">Record all surfaces</button></div>
@@ -545,7 +552,8 @@
   <section id="ctl-contact-page" hidden>
     <button id="ctl-contact-back" class="back">&larr; Grip control</button>
     <h1>Contact</h1>
-    <p class="muted">The Control tab's hand in 3D, grasping an object under gravity. It follows the control layer while a model
+    <p class="muted">The Control tab's hand in 3D, grasping an object under gravity.</p>
+    <p class="muted help">It follows the control layer while a model
       or the simulated model runs; each finger closes until it touches the object, then presses with a force set by
       effort, so a light grip lets a heavy object slide out. You place the hand and the object, the forearm only gives
       the gesture and effort. The motors vibrate with the force the hand presses with and pulse faster the more slippery
@@ -583,7 +591,8 @@
         <div class="controls"><button id="ctl-contact-test">Test touch</button><button id="ctl-contact-rub">Rub along</button>
           <button id="ctl-contact-gradient">Gradient</button>
           <p id="ctl-contact-test-state" class="surface-key"></p></div>
-        <p class="muted">Test touch makes the hand grip the rail with the pressure as its effort, no band needed. Arrows
+        <p class="muted">Test touch makes the hand grip the rail with the pressure as its effort, no band needed.</p>
+        <p class="muted help">Arrows
           jump it to the next section, Shift and arrows slide it along gripping, Rub along slides it to the other end.
           Gradient swaps the rail for one whose friction runs smoothly from section to section, so what lies between
           can be felt. Colour and pulse rate both follow friction everywhere: between two surfaces' frictions, between
@@ -603,7 +612,8 @@
         <h2>Surfaces</h2>
         <p class="surface-key"><span class="slippery">slippery</span><span class="smooth">smooth</span>
           <span class="normal">normal</span><span class="rough">rough</span></p>
-        <p class="muted">Objects show the colour of their surface. The rail on the far side of the desk is fixed and
+        <p class="muted">Objects show the colour of their surface.</p>
+        <p class="muted help">The rail on the far side of the desk is fixed and
           has one section of each, slippery to rough (on the Quest slippery is on your right): grip it and slide the
           hand along to compare them. Ready on the rail puts the open hand over its slippery end. Which surface each object is: <code>sim.SURFACE_OF</code>.</p>
         <h2>Hand</h2>
@@ -612,7 +622,8 @@
           <button id="ctl-contact-hand-start">Reset hand</button></div>
         <p class="muted">Ready on the object puts the open hand 2 cm short of the object, turned for its grasp: the can
           and ball from the side, the block and small cube from above with three fingers, the pen from above with a
-          pinch. Then close it with the arm.</p>
+          pinch.</p>
+        <p class="muted help">Then close it with the arm.</p>
         <h2>Grip</h2>
         <div id="ctl-contact-readout" class="contact-readout"></div>
       </div>
@@ -621,7 +632,8 @@
   <section id="ctl-mapping-page" hidden>
     <button id="ctl-mapping-back" class="back">&larr; Grip control</button>
     <h1>Mapping</h1>
-    <p class="muted">Each line: if a trigger happens in a pattern, then do this. Clench is effort above the clench level,
+    <p class="muted">Each line: if a trigger happens in a pattern, then do this.</p>
+    <p class="muted help">Clench is effort above the clench level,
       in any hand shape; the other triggers are the model's classes, on while their probability is at least the
       threshold. Held: on for at least this long. Repeated: this many short times with pauses under the pause time
       in between; held 0 s acts on the first step the trigger is on. The first list runs while relaxed (no grip),
@@ -728,7 +740,8 @@
     <canvas id="outputs" width="900" height="260"></canvas>
     <pre id="esp-log"></pre>
     <h2>Motor noise test</h2>
-    <p class="muted">Do the motors show up in the EMG, and only while squeezing? With the band and the motors on as
+    <p class="muted">Do the motors show up in the EMG, and only while squeezing?</p>
+    <p class="muted help">With the band and the motors on as
       in use, the haptics stopped and the arm resting still, run each task once: relaxed (about 1.5 min), then light
       and hard squeeze (about 1.5 min each, relax when it says so). Each on block is compared with the same arm with
       the motors off. Saved in <code>data/motor-noise/</code>.</p>
@@ -752,13 +765,15 @@
   <section>
     <h1>Sync</h1>
     <p class="muted">Sessions can be recorded on any computer, the networks train on the desktop with the GPU (the
-      hub). This computer sends its finished sessions to the hub, the Train tab can train there, and the models it
+      hub).</p>
+    <p class="muted help">This computer sends its finished sessions to the hub, the Train tab can train there, and the models it
       saves are downloaded here to run with this computer's armband.</p>
     <p id="sync-serving" hidden></p>
     <div id="backup" hidden>
       <h2>Backup</h2>
       <p class="muted">Every ended session is copied into this folder and checked, after each session recorded here
-        and each one a device sends. Pick a folder the Proton Drive app syncs, or a USB stick. Nothing in it is ever
+        and each one a device sends.</p>
+      <p class="muted help">Pick a folder the Proton Drive app syncs, or a USB stick. Nothing in it is ever
         overwritten or deleted. A device deletes a session it sent only when its app closes and the backup has it too.</p>
       <div class="row">
         <label>Folder <input id="backup-folder" placeholder="a folder in Proton Drive"></label>
@@ -785,7 +800,8 @@
       <p id="sync-error" class="error"></p>
       <h2>Sessions</h2>
       <p class="muted">Sends every finished session the hub doesn't have yet, stopped early ones too (training leaves
-        those out by itself). A broken connection carries on where it stopped on the next send, and a session only
+        those out by itself).</p>
+      <p class="muted help">A broken connection carries on where it stopped on the next send, and a session only
         appears on the hub once every file arrived intact. Nothing on either side is overwritten. When the app on
         this computer closes, sessions the hub and its backup both hold byte for byte are deleted here, except the
         ones this computer's models take their levels from.</p>
@@ -797,7 +813,8 @@
       </div>
       <div class="table-scroll"><table id="sync-sessions"></table></div>
       <h2>Models</h2>
-      <p class="muted">The hub's models that can run live. A model comes with the session its effort and haptic
+      <p class="muted">The hub's models that can run live.</p>
+      <p class="muted help">A model comes with the session its effort and haptic
         levels are taken from, if this computer doesn't have it. Downloading also swaps Control mappings and
         profiles both ways; where both computers have one of the same name, each keeps its own.</p>
       <div class="table-scroll"><table id="sync-models"></table></div>

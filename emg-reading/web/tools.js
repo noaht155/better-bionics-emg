@@ -113,6 +113,31 @@ $("show-archived").addEventListener("change", () => {
 });
 applyArchived();
 
+// Long explanations (p.help) stay folded under a ? on the heading above them, the line before them stays in view
+function setupHelp() {
+  for (const p of document.querySelectorAll("p.help")) {
+    let h = p.previousElementSibling;
+    while (h && !/^H[123]$/.test(h.tagName)) h = h.previousElementSibling;
+    if (!h) continue;
+    p.hidden = true;
+    if (h.querySelector(".help-toggle")) continue;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "help-toggle";
+    b.textContent = "?";
+    b.title = "More about this";
+    b.setAttribute("aria-expanded", "false");
+    b.addEventListener("click", () => {
+      const open = b.getAttribute("aria-expanded") !== "true";
+      b.setAttribute("aria-expanded", String(open));
+      let el = h.nextElementSibling;
+      for (; el && !/^H[123]$/.test(el.tagName); el = el.nextElementSibling) if (el.matches("p.help")) el.hidden = !open;
+    });
+    h.append(b);
+  }
+}
+setupHelp();
+
 function moveTabInk() {
   const b = document.querySelector("#tabs button.active");
   b.scrollIntoView({ block: "nearest", inline: "nearest" });
