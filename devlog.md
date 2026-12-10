@@ -3105,6 +3105,11 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   to an Advanced page. Its tab only shows with Setup > Advanced settings on, off at every start; the laptop's Open
   Advanced turns it on. Passthrough only on Setup now, Quit moved to Help > Leaving. Pages the tour points at keep
   their names and controls. Builds, not yet tried in the headset.
+- Checks before testing: 245 tests pass; Control runs the 12-01 sign network (calibrated on 12-01_153055) on replay
+  with no errors on any tab; the VR tab draws headset panel copies from a fake headset view, so the 12-09 "copies
+  didn't show" is on the headset side (old build, or no panel open) or needs scrolling, not the page.
+- Tour: a check missed a second time is marked not done and the tour moves on instead of looping (patients).
+- Control's model output shows class names as people say them (thumb out, wrist bend for notsign).
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 
@@ -3202,8 +3207,9 @@ Now: haptics
 - Web app cleanup (2026-12-10): use it for a day, say what is still hard to find or which `?` should stay open.
 - Headset menu (2026-12-10): rebuild with `build.sh`, check the Advanced switch, the tab bar with and without it,
   and that the tour still finds its controls.
-- Quest tour (2026-12-09): try the guided steps and the check in the headset, and find why the VR tab's panel
-  copies didn't show on the laptop.
+- Quest tour (2026-12-09): try the guided steps and the check in the headset. Panel copies on the VR tab draw
+  from a fake headset view (2026-12-10); if they still don't show with the new build, note what "Headset panels"
+  says.
 - Quest (2026-11-27): strapped controller tracking (detached controllers), Adjust with the controller and the finish
   card work on the headset (`[finish]` log: shown after a session it saw running). Still open: one
   XR_ERROR_LAYER_INVALID from xrEndFrame at 15:29 that day (probably the passthrough layer, the app carried on);
