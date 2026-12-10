@@ -3090,7 +3090,16 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   step and each check's result (alone, after help, not yet). Builds, not yet tried in the headset.
 - Panel copies on the VR tab didn't show for Noah on the laptop; not found from the code, details needed.
 
-## Open
+## 2026-12-10: web app cleanup
+
+- Pages had grown hard to read. Long explanations now show their first sentence, the rest folds under a `?` on the
+  heading above (`p.help`, `setupHelp` in `tools.js`).
+- Train: Live test, Finger angles and Evaluate networks are archived (Show archived on System). Control's Start runs
+  the same predictor and the Record tab's model view shows its output, so the live test was a duplicate.
+- Surface rates are tuned, recorded and exported only on the 3D contact page; the Control page's copy is gone. The
+  surface picker says what each surface is made of.
+- Record: protocol F is first and the default, A to E under "Older protocols".
+- Not split up: Train's LDA and network status lines, only one shows at a time.
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 
@@ -3185,6 +3194,7 @@ Now: haptics
   pausing a recording, desk height by hand, touch haptics and the grip squeeze; from 2026-11-26 the laptop's point
   pulse, the hover tick and buzz, the link coming back after the headset was off, and the icon. The VR tab's
   Headset video shows the headset's picture live (`adb logcat` for the log).
+- Web app cleanup (2026-12-10): use it for a day, say what is still hard to find or which `?` should stay open.
 - Quest tour (2026-12-09): try the guided steps and the check in the headset, and find why the VR tab's panel
   copies didn't show on the laptop.
 - Quest (2026-11-27): strapped controller tracking (detached controllers), Adjust with the controller and the finish
