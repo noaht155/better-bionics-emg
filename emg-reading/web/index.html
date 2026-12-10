@@ -103,12 +103,14 @@
       <h2>Protocol</h2>
       <label>Protocol
         <select name="protocol">
-          <option value="A">A: held grips and single fingers</option>
-          <option value="B">B: Ninapro-style movements, with a short grip calibration</option>
-          <option value="C">C: movements you pick, with a short grip calibration</option>
-          <option value="D">D: arm and wrist activity without grips (false start check), with a short grip calibration</option>
-          <option value="E">E: sign screening, many candidate signs held firmly</option>
           <option value="F">F: sign set (open, two finger point, little finger out, thumb out) and wrist bends</option>
+          <optgroup label="Older protocols">
+            <option value="A">A: held grips and single fingers</option>
+            <option value="B">B: Ninapro-style movements, with a short grip calibration</option>
+            <option value="C">C: movements you pick, with a short grip calibration</option>
+            <option value="D">D: arm and wrist activity without grips (false start check), with a short grip calibration</option>
+            <option value="E">E: sign screening, many candidate signs held firmly</option>
+          </optgroup>
         </select>
       </label>
       <label class="check" data-protocol="A F"><input type="checkbox" name="quick"> Quick calibration after putting
