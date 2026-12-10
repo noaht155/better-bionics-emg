@@ -400,6 +400,7 @@
       <label>Repetitions <input id="net-reps" value="1 2"></label>
     </div>
     <div class="controls"><button id="net-calibrate">Calibrate</button></div>
+    <div class="archived">
     <h2>Evaluate networks</h2>
     <p class="muted">Grip sessions only. Leaves each session out in turn, trains on the others and tests on it, without
       and with a 2-repetition calibration, against LDA on the same windows. Newest only scores the newest session on a
@@ -410,6 +411,8 @@
     </div>
     </div>
     </div>
+    </div>
+    <div class="archived">
     <h2>Live test</h2>
     <div class="row narrow">
       <label>Model <select id="model-select"></select></label>
@@ -437,6 +440,7 @@
     <div class="hand-pair">
       <div><canvas id="net-hand" width="520" height="420"></canvas><div id="net-match" class="big-label"></div></div>
       <div><canvas id="net-hand-effort" width="520" height="420"></canvas><div id="net-match-effort" class="big-label"></div></div>
+    </div>
     </div>
   </section>
 </main>

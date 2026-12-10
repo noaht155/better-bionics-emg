@@ -7,7 +7,8 @@ const SPECTRUM_MS = 250;
 
 // Tabs
 
-// The setup and troubleshooting pages sit under System. Cursor is archived: only listed with Show archived on
+// The setup and troubleshooting pages sit under System. Cursor is archived: only listed with Show archived on.
+// Parked sections of other tabs (the Train tab's live test, finger angles, network evaluation) work the same way
 const SYSTEM_TABS = ["signals", "hum", "connection", "haptics", "calibrate", "cursor", "sync", "dev"];
 const SYSTEM_KEY = "system-tab";
 const ARCHIVED_KEY = "show-archived";
@@ -101,7 +102,7 @@ function showTab(name) {
 document.querySelectorAll("#tabs button, #subtabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
 
 function applyArchived() {
-  document.querySelectorAll("#subtabs .archived, .dev-test.archived").forEach((b) => { b.hidden = !showArchived(); });
+  document.querySelectorAll(".archived").forEach((b) => { b.hidden = !showArchived(); });
   if (!showArchived() && currentTab === "cursor") showTab("signals");
 }
 
