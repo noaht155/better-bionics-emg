@@ -702,10 +702,13 @@ function drawTrain(t) {
   trainWasRunning = t.running;
 }
 
+// A class as people say it: the movement library's name (thumb out, not move_thumb_abd), wrist bends for notsign
+const className = (c) => c === "notsign" ? "wrist bend" : config.library?.[c]?.name.toLowerCase() ?? c.replaceAll("_", " ");
+
 function predictionLabel(p) {
   if (!p.running) return "";
   if (!p.label) return "<small>waiting for EMG</small>";
-  const name = (g) => g.replace("_", " ");
+  const name = className;
   if (p.label === "unsure") {
     const [best, prob] = Object.entries(p.probs || {}).sort((a, b) => b[1] - a[1])[0] || ["-", 0];
     // The label is the vote over the last windows, so the newest window alone can be above the threshold
@@ -731,7 +734,7 @@ function drawProbs(p, canvas = "live-probs") {
     const v = p.probs[c] ?? 0;
     const y = i * rowH;
     ctx.fillStyle = c === p.label ? COLORS.text : COLORS.muted;
-    ctx.fillText(c.replace("_", " "), 4, y + rowH * 0.65);
+    ctx.fillText(className(c), 4, y + rowH * 0.65);
     ctx.fillStyle = COLORS.raised;
     ctx.fillRect(left, y + 3, w - left, rowH - 6);
     ctx.fillStyle = c === p.label ? COLORS.accent : COLORS.lineStrong;
