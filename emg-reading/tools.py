@@ -911,6 +911,10 @@ class Control:
             entry = {"t": round(time.monotonic() - self._t0, 3), **entry}
             self._log.write(json.dumps(entry, separators=(",", ":")) + "\n")
 
+    def note_cue(self, cue, result=None):
+        """The cued test's cues and its scores, so the steps around each cue can be found again."""
+        self._write({"cue": cue, "result": result} if result is not None else {"cue": cue})
+
     def mark(self, kind):
         """The user flags what just happened (a wrong pick, a missed one) while testing; kept with the last event."""
         self.state["marks"] = self.state.get("marks", 0) + 1

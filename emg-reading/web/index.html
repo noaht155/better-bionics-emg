@@ -498,6 +498,20 @@
           <h2>Model output</h2>
           <canvas id="ctl-probs" width="900" height="260"></canvas>
         </div>
+        <h2>Cued test</h2>
+        <p class="muted">Asks for each pose the mapping picks while relaxed, in random order: pick it, hold, release, then
+          stay relaxed. Scores how often and how fast each worked and what fired that wasn't asked for.</p>
+        <p class="muted help">A cue ends early once it is done. Wrong: another pose picked while a pose was asked
+          for. Dropped: released during the hold. False: any pick during the relaxed pause, the arm may move there as
+          in daily life. Cues and scores go into the run's log.</p>
+        <div class="row narrow">
+          <label>Rounds <input id="ctl-cue-rounds" type="number" min="1" max="10" value="3"></label>
+          <label>Seconds per cue <input id="ctl-cue-s" type="number" min="2" max="20" step="1" value="6"></label>
+        </div>
+        <div class="controls"><button id="ctl-cue-start">Start cued test</button><button id="ctl-cue-stop">Stop</button></div>
+        <div id="ctl-cue" class="big-label"></div>
+        <div id="ctl-cue-progress" class="bar" hidden><div id="ctl-cue-bar"></div></div>
+        <div class="table-scroll"><table id="ctl-cue-result" hidden></table></div>
       </div>
       <div class="ctl-settings">
         <h2>Profile</h2>

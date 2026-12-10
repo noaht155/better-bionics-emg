@@ -397,6 +397,12 @@ class ControlMark(BaseModel):
     kind: Literal["wrong", "missed"]
 
 
+class ControlCue(BaseModel):
+    """The Control tab's cued test: the cue shown now, or the scores at its end."""
+    cue: str = Field("", max_length=80)
+    result: dict | None = None
+
+
 class ControlPreset(BaseModel):
     """A profile: settings, the mapping in use when it was saved and the model it was built on."""
     name: str = Field(pattern=r"^[A-Za-z0-9 _-]{1,40}$")
@@ -1275,6 +1281,11 @@ def make_app(recorder, band, camera, tools, lan=True, serving=False):
         if not (tools.predictor.state.get("running") and tools.predictor.state.get("control")):
             refuse("start the control layer first")
         tools.control.mark(mark.kind)
+        return {"ok": True}
+
+    @app.post("/api/control/cue")
+    def control_cue(cue: ControlCue):
+        tools.control.note_cue(cue.cue, cue.result)
         return {"ok": True}
 
     @app.post("/api/control/rules")

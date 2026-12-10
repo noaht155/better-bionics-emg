@@ -364,6 +364,125 @@ function markRun(kind) {
   flashOnChange($(`ctl-mark-${kind}`), String(Date.now()));
 }
 $("ctl-mark-wrong").addEventListener("click", () => markRun("wrong"));
+
+// Cued test: pick each pose the relaxed list picks, hold it, release, stay relaxed. Timed on the control layer's
+// state as it arrives, so a cue is done when the hand shows it
+const CUE_HOLD_S = 2, CUE_RELAX_S = 4;
+let cue = null;
+
+function cuePoses() {
+  const poses = [];
+  for (const r of ctl.rules?.relaxed || []) if (!ACTIONS[r.action] && !poses.some((p) => p.pose === r.action)) poses.push({ pose: r.action, trigger: r.trigger, how: r.how });
+  return poses;
+}
+
+function startCues() {
+  const poses = cuePoses();
+  if (!poses.length) {
+    $("ctl-error").textContent = "the mapping picks no pose while relaxed, nothing to ask for";
+    return;
+  }
+  const rounds = Math.min(10, Math.max(1, Number($("ctl-cue-rounds").value) || 1));
+  const plan = [];
+  for (let r = 0; r < rounds; r++) plan.push(...[...poses].sort(() => Math.random() - 0.5));
+  cue = { plan, at: -1, phase: null, until: 0, began: 0, starts: null, results: poses.map((p) => ({ ...p, tries: 0, hits: 0, times: [], wrong: 0, drops: 0, released: 0, releaseTimes: [] })),
+    falsePicks: 0, relaxS: 0 };
+  $("ctl-cue-result").hidden = true;
+  nextCue();
+}
+
+function cuePhase(phase, seconds, text) {
+  cue.phase = phase;
+  cue.began = performance.now();
+  cue.until = cue.began + seconds * 1000;
+  $("ctl-cue").innerHTML = text;
+  flashOnChange($("ctl-cue"), `${cue.at} ${phase}`);
+  post("/api/control/cue", { cue: `${phase} ${cue.plan[cue.at]?.pose ?? ""}`.trim() }).catch(() => {});
+}
+
+function nextCue() {
+  cue.at++;
+  if (cue.at >= cue.plan.length) return endCues(true);
+  const p = cue.plan[cue.at];
+  cue.result = cue.results.find((r) => r.pose === p.pose);
+  cue.result.tries++;
+  cuePhase("pick", Number($("ctl-cue-s").value) || 6, `${actionLabel(p.pose)}<small>${cue.at + 1} of ${cue.plan.length}: ${nice(p.trigger)}, ${p.how}</small>`);
+}
+
+function cueRelease() {
+  cuePhase("release", Number($("ctl-cue-s").value) || 6, "release<small>back to relaxed</small>");
+}
+
+function cueRelax() {
+  cuePhase("relax", CUE_RELAX_S, "relax<small>nothing should be picked, the arm may move</small>");
+}
+
+function endCues(finished) {
+  if (!cue) return;
+  const rows = cue.results.map((r) => ({ pose: r.pose, tries: r.tries, hits: r.hits, median_s: median(r.times), wrong: r.wrong,
+    dropped: r.drops, released: r.released, release_s: median(r.releaseTimes) }));
+  const result = { finished, poses: rows, false_picks: cue.falsePicks, relaxed_s: Math.round(cue.relaxS) };
+  post("/api/control/cue", { cue: "end", result }).catch(() => {});
+  const fmt = (v) => (v == null ? "-" : v.toFixed(1));
+  $("ctl-cue-result").innerHTML = "<tr><th>Pose</th><th>Picked</th><th>Pick s</th><th>Wrong</th><th>Dropped</th><th>Released</th><th>Release s</th></tr>"
+    + rows.map((r) => `<tr><td>${actionLabel(r.pose)}</td><td>${r.hits} / ${r.tries}</td><td>${fmt(r.median_s)}</td><td>${r.wrong}</td>
+      <td>${r.dropped}</td><td>${r.released} / ${r.hits}</td><td>${fmt(r.release_s)}</td></tr>`).join("")
+    + `<tr><td colspan="7">${cue.falsePicks} false pick${cue.falsePicks === 1 ? "" : "s"} in ${Math.round(cue.relaxS)} s relaxed${finished ? "" : ", stopped early"}</td></tr>`;
+  $("ctl-cue-result").hidden = false;
+  $("ctl-cue").innerHTML = finished ? "done<small>scores below, also in the run's log</small>" : "";
+  cue = null;
+}
+
+function median(xs) {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+}
+
+function cueTick(c, running) {
+  $("ctl-cue-start").disabled = !running || !!cue;
+  $("ctl-cue-stop").disabled = !cue;
+  $("ctl-cue-progress").hidden = !cue;
+  if (!cue) return;
+  if (!running) return endCues(false);
+  const now = performance.now();
+  const started = cue.starts != null && c.starts > cue.starts;
+  cue.starts = c.starts;
+  const r = cue.result, s = (now - cue.began) / 1000;
+  $("ctl-cue-bar").style.width = `${100 * Math.min(1, (now - cue.began) / (cue.until - cue.began))}%`;
+  const active = c.state === "active";
+  if (cue.phase === "pick") {
+    if (active && c.grip === r.pose) {
+      r.hits++;
+      r.times.push(Math.round(s * 100) / 100);
+      return cuePhase("hold", CUE_HOLD_S, `hold ${actionLabel(r.pose)}<small>keep it</small>`);
+    }
+    if (started) r.wrong++;
+    if (now > cue.until) return active ? cueRelease() : cueRelax();
+  } else if (cue.phase === "hold") {
+    if (!active) {
+      r.drops++;
+      return cueRelax();
+    }
+    if (now > cue.until) cueRelease();
+  } else if (cue.phase === "release") {
+    if (!active) {
+      r.released++;
+      r.releaseTimes.push(Math.round(s * 100) / 100);
+      return cueRelax();
+    }
+    if (now > cue.until) cueRelax();
+  } else if (cue.phase === "relax") {
+    if (started) cue.falsePicks++;
+    if (now > cue.until) {
+      cue.relaxS += CUE_RELAX_S;
+      nextCue();
+    }
+  }
+}
+
+$("ctl-cue-start").addEventListener("click", startCues);
+$("ctl-cue-stop").addEventListener("click", () => endCues(false));
 $("ctl-mark-missed").addEventListener("click", () => markRun("missed"));
 document.addEventListener("keydown", (e) => {
   if (currentTab !== "control" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input, select, textarea")) return;
@@ -930,6 +1049,7 @@ function drawControl(c, p) {
   if (!running) ctl.lastStep = null;
   ctl.starts = c.starts ?? 0;
   ctl.releases = c.releases ?? 0;
+  cueTick(c, running);
   const counting = ctl.params.mode === "trigger" || ctl.params.mode === "rules";
   $("ctl-label").innerHTML = !running ? "<small>not running</small>"
     : c.state === "active" && c.locked ? `${nice(c.grip)} ${Math.round(100 * c.closure)} %<small>position locked, only unlock works</small>`
