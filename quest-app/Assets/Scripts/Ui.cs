@@ -95,6 +95,8 @@ public class Ui
     readonly Transform body;
     readonly List<Element> elements = new List<Element>();
     readonly List<(Element tab, Page page)> tabs = new List<(Element, Page)>();
+    // Tabs taken out of the bar (the advanced page while its switch is off): not drawn, laid out or pressed
+    readonly HashSet<Element> hiddenTabs = new HashSet<Element>();
     readonly List<Page> pages = new List<Page>();
     Page shown;
     MeshFilter back, backEdge, topStrip;
@@ -198,18 +200,36 @@ public class Ui
         elements.Add(tab);
         if (tabBar == null) tabBar = Shape(body, LFill, Vector3.zero, new Vector2(0.05f, 0.0025f), 0.001f, Accent, true);
         tabs.Add((tab, page));
-        float w = (panelW - 2 * Pad) / tabs.Count;
-        for (int i = 0; i < tabs.Count; i++)
+        LayoutTabs();
+        return page;
+    }
+
+    void LayoutTabs()
+    {
+        var shownTabs = tabs.FindAll(t => !hiddenTabs.Contains(t.tab));
+        float w = (panelW - 2 * Pad) / shownTabs.Count;
+        for (int i = 0; i < shownTabs.Count; i++)
         {
-            var t = tabs[i].tab;
+            var t = shownTabs[i].tab;
             t.centre = new Vector2(-panelW / 2 + Pad + w * (i + 0.5f), tabsY - 0.012f);
             t.size = new Vector2(w, 0.03f);
             t.label.transform.localPosition = new Vector3(t.centre.x, t.centre.y, -0.002f);
             t.label.rectTransform.sizeDelta = t.size;
         }
-
         tabBar.sharedMesh = GradientBar(new Vector2(w * 0.7f, 0.0025f));
-        return page;
+    }
+
+    // Puts a page's tab in the bar or takes it out; taking out the page shown goes back to the first page
+    public void SetTabShown(Page page, bool on)
+    {
+        var i = tabs.FindIndex(t => t.page == page);
+        if (i < 0 || on != hiddenTabs.Contains(tabs[i].tab)) return;
+        var tab = tabs[i].tab;
+        if (on) hiddenTabs.Remove(tab);
+        else hiddenTabs.Add(tab);
+        tab.label.gameObject.SetActive(on);
+        LayoutTabs();
+        if (shown != null) Show(!on && shown == page ? pages[0] : shown);
     }
 
     public void Show(Page page)
@@ -504,7 +524,7 @@ public class Ui
         if (inFront)
             foreach (var e in elements)
             {
-                if (e.page != null && e.page != shown) continue;
+                if (!OnShownPage(e)) continue;
                 var c = e.kind == Kind.Handle ? new Vector2(e.centre.x, e.centre.y - body.localPosition.y) : e.centre;
                 var half = e.size / 2 + Vector2.one * 0.004f;
                 if (Mathf.Abs(at.x - c.x) <= half.x && Mathf.Abs(at.y - c.y) <= half.y) hit = e;
@@ -593,7 +613,7 @@ public class Ui
 
     static string NameOf(Element e) => e.name ?? (e.label != null ? e.label.text : "");
 
-    bool OnShownPage(Element e) => e.page == null || e.page == shown;
+    bool OnShownPage(Element e) => !hiddenTabs.Contains(e) && (e.page == null || e.page == shown);
 
     // The laptop points at a control on the page shown (or a tab, the close button, the move bar): it pulses for a
     // few seconds. False when nothing there has that name
