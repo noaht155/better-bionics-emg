@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.XR;
 
 // What the headset tracks, for finding tracking trouble: each controller's state and how often and how long it lost
-// tracking, each real hand, what the free hand goes by and what the adjusting ray does. Shown on the Setup page and
+// tracking, each real hand, what the free hand goes by and what the adjusting ray does. Shown on the Advanced page and
 // sent with the view to the laptop's VR tab. Also written to the log under "[track]" (adb logcat -s Unity), so it
 // can be followed over USB while someone wears the headset: every change, the devices coming and going, and once a
 // second the raw state with positions

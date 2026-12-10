@@ -155,7 +155,9 @@ public class App : MonoBehaviour
     // The ghost's forearm grows in and out for the wrist cues instead of popping (Noah, 2026-11-24)
     float armShown;
     const float ArmFadeS = 0.3f;
-    Ui.Page help;
+    Ui.Page help, advanced;
+    // The Advanced tab only shows while this is on; off at every start, since patients wear the headset
+    bool advancedOn;
     TrackedHand tracked;
     bool prevMenuGesture;
     Link.Params current;
@@ -299,16 +301,6 @@ public class App : MonoBehaviour
         readouts = menu.Readouts(play, "prosthetic grip", "free hand grip");
         menu.Section(play, "Haptics");
         hapticsText = menu.Paragraph(play, "", 0.014f, false);
-        menu.Section(play, "Physics");
-        massText = menu.Slider(play, "Object mass", 0.25f, 3, 0.25f, () => current.mass_scale,
-            v => Change(p => p.mass_scale = v));
-        forceText = menu.Slider(play, "Hand strength", 2, 40, 1, () => current.max_force, v => Change(p => p.max_force = v));
-        menu.Toggle(play, "Grasp assist", () => current.assist, () => Change(p => p.assist = !p.assist));
-        menu.Toggle(play, "Gradient rail", () => current.rail == "gradient",
-            () => SetRail(current.rail == "gradient" ? "steps" : "gradient"));
-        menu.Toggle(play, "Passthrough", () => settings.passthrough, () => SetPassthrough(!settings.passthrough));
-        menu.Section(play, "App");
-        quitButton = menu.ButtonsWithLabels(play, ("Quit", Quit));
 
         var objects = menu.AddPage("Objects");
         menu.Section(objects, "Spawn on the desk");
@@ -334,13 +326,6 @@ public class App : MonoBehaviour
         recordError = menu.Paragraph(rec, "", 0.013f, false, 2);
         sessionButtons = menu.ButtonsWithLabels(rec, ("Pause", PauseOrContinue), ("Mark bad", () => SendRecord("bad")),
             ("Stop", () => SendRecord("stop")));
-        menu.Section(rec, "Train");
-        trainText = menu.Paragraph(rec, "", 0.013f, true, 2);
-        trainError = menu.Paragraph(rec, "", 0.013f, false, 2);
-        menu.Buttons(rec, ("Calibrate on it", () => SendTrain("calibrate")));
-        calText = menu.Paragraph(rec, "", 0.013f, true, 2);
-        menu.Buttons(rec, ("Older", () => PickCalibration(1)), ("Newer", () => PickCalibration(-1)),
-            ("Control with it", () => SendTrain("control", calPicked)));
 
         var setup = menu.AddPage("Setup");
         menu.Section(setup, "Prosthetic arm");
@@ -355,14 +340,8 @@ public class App : MonoBehaviour
         menu.Buttons(setup, ("Reset the hand", ResetOffset));
         menu.Section(setup, "Free hand");
         freeText = menu.Paragraph(setup, "", 0.013f, true);
-        menu.Section(setup, "Tracking");
-        menu.Toggle(setup, "Hands with controllers", () => settings.handsWithControllers, () =>
-        {
-            settings.handsWithControllers = !settings.handsWithControllers;
-            settings.Save();
-            Multimodal.Set(settings.handsWithControllers);
-        });
-        trackingText = menu.Paragraph(setup, "", 0.012f, true, 4);
+        menu.Section(setup, "Clinician");
+        menu.Toggle(setup, "Advanced settings", () => advancedOn, () => SetAdvanced(!advancedOn));
 
         help = menu.AddPage("Help");
         menu.Primary(help, "Start the tour", () =>
@@ -379,7 +358,33 @@ public class App : MonoBehaviour
         menu.Paragraph(help, "Free hand: grip and trigger close it.", 0.013f, true);
         menu.Toggle(help, "Controls card at the desk", () => settings.controlsCard, () => ShowControls(!settings.controlsCard));
         menu.Section(help, "Leaving");
-        menu.Paragraph(help, "Quit is on Play. Headset off pauses, 10 minutes off closes.", 0.013f, true);
+        menu.Paragraph(help, "Headset off pauses, 10 minutes off closes.", 0.013f, true);
+        quitButton = menu.ButtonsWithLabels(help, ("Quit", Quit));
+
+        advanced = menu.AddPage("Advanced");
+        menu.Section(advanced, "Physics");
+        massText = menu.Slider(advanced, "Object mass", 0.25f, 3, 0.25f, () => current.mass_scale,
+            v => Change(p => p.mass_scale = v));
+        forceText = menu.Slider(advanced, "Hand strength", 2, 40, 1, () => current.max_force, v => Change(p => p.max_force = v));
+        menu.Toggle(advanced, "Grasp assist", () => current.assist, () => Change(p => p.assist = !p.assist));
+        menu.Toggle(advanced, "Gradient rail", () => current.rail == "gradient",
+            () => SetRail(current.rail == "gradient" ? "steps" : "gradient"));
+        menu.Section(advanced, "Calibration and control");
+        trainText = menu.Paragraph(advanced, "", 0.013f, true, 2);
+        trainError = menu.Paragraph(advanced, "", 0.013f, false, 2);
+        menu.Buttons(advanced, ("Calibrate on it", () => SendTrain("calibrate")));
+        calText = menu.Paragraph(advanced, "", 0.013f, true, 2);
+        menu.Buttons(advanced, ("Older", () => PickCalibration(1)), ("Newer", () => PickCalibration(-1)),
+            ("Control with it", () => SendTrain("control", calPicked)));
+        menu.Section(advanced, "Tracking");
+        menu.Toggle(advanced, "Hands with controllers", () => settings.handsWithControllers, () =>
+        {
+            settings.handsWithControllers = !settings.handsWithControllers;
+            settings.Save();
+            Multimodal.Set(settings.handsWithControllers);
+        });
+        trackingText = menu.Paragraph(advanced, "", 0.012f, true, 4);
+        menu.SetTabShown(advanced, false);
         menu.Show(play);
         menu.Close();
     }
@@ -767,9 +772,16 @@ public class App : MonoBehaviour
             menu.Close();
             return;
         }
+        if (page == "Advanced") SetAdvanced(true);
         if (!menu.ShowPage(page)) return;
         if (!menu.Visible) menu.Open(head, MenuAbove());
         sounds.Play(Sounds.Kind.Tick, menu.root.position);
+    }
+
+    void SetAdvanced(bool on)
+    {
+        advancedOn = on;
+        menu.SetTabShown(advanced, on);
     }
 
     void StartTour()
