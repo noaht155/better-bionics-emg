@@ -804,14 +804,13 @@ public class App : MonoBehaviour
         {
             new Tour.Step
             {
-                text = "Open the menu: press B or Y on the controller in your free hand, or turn your palm to your " +
-                       "face and touch your thumb to your middle fingertip.",
+                text = "Open the menu: press B or Y, or turn your palm to your face and touch your thumb to your " +
+                       "middle fingertip.",
                 done = () => menu.Visible, point = () => dock.Pulse("", "Menu")
             },
             new Tour.Step
             {
-                text = "Pick the Objects tab at the top of the menu: touch it, or point at it and pull the trigger or " +
-                       "pinch.",
+                text = "Pick the Objects tab at the top: touch it, or point at it and pull the trigger.",
                 done = () => menu.Visible && menu.PageName == "Objects", point = () => PointMenu("Objects", "Objects")
             },
             new Tour.Step
@@ -821,7 +820,7 @@ public class App : MonoBehaviour
             },
             new Tour.Step
             {
-                text = "Pick the cube up with your free hand: grip the controller, or close your real hand round it.",
+                text = "Pick up the cube with your free hand: squeeze the grip, or close your hand round it.",
                 done = () => readout[9] >= 0
             },
             new Tour.Step
@@ -836,30 +835,30 @@ public class App : MonoBehaviour
             },
             new Tour.Step
             {
-                text = "Point at the prosthetic hand, hold the trigger or pinch, move it where it feels right and let " +
-                       "go. The thumbstick brings it nearer or further.",
+                text = "Point at the prosthetic hand and hold the trigger to move it. Let go where it feels right. " +
+                       "Thumbstick: nearer or further.",
                 done = () => handMoved, start = () => handMoved = false
             },
             new Tour.Step
             {
-                text = "Turn Adjust with the controller off again, so the hand stays put.",
+                text = "Turn Adjust with the controller off, so the hand stays put.",
                 done = () => !adjusting, point = () => PointMenu("Setup", "Adjust with the controller")
             },
             new Tour.Step
             {
-                text = "Move the menu: grab the bar under it with a fist or a pinch, drag it and let go.",
+                text = "Move the menu: grab the bar under it, drag it and let go.",
                 done = () => menuMoved, point = () => PointMenu(menu.PageName, "Move bar"), start = () => menuMoved = false
             },
             new Tour.Step
             {
-                text = "Pick the Help tab: all of this is there again. Need a break or help? Just say so, the person " +
-                       "at the laptop hears you. Taking the headset off pauses everything.",
+                text = "Pick the Help tab: all of this is there again. Need a break or help? Just say so. " +
+                       "Taking the headset off pauses everything.",
                 done = () => menu.Visible && menu.PageName == "Help", point = () => PointMenu("Help", "Help")
             },
             new Tour.Step
             {
-                text = "Pick the Record tab. While you record, Pause there or on the card behind the desk stops the " +
-                       "timer until you press Continue.",
+                text = "Pick the Record tab. While recording, Pause there or on the card behind the desk stops " +
+                       "the timer.",
                 done = () => menu.Visible && menu.PageName == "Record", point = () => PointMenu("Record", "Record")
             },
             new Tour.Step
@@ -1603,7 +1602,7 @@ public class App : MonoBehaviour
         var train = frame?.train;
         trainText.text = train == null ? "Laptop not connected"
             : !string.IsNullOrEmpty(train.status) ? train.status
-            : !string.IsNullOrEmpty(train.session) ? "Fits the sign network to where the band sits now, on the session just recorded."
+            : !string.IsNullOrEmpty(train.session) ? "Fits the sign network to the band's position, using the session just recorded."
             : "Record a quick calibration, then calibrate the sign network on it here.";
         calibrations = train?.calibrations ?? new string[0];
         if (Array.IndexOf(calibrations, calPicked) < 0) calPicked = calibrations.Length > 0 ? calibrations[0] : null;
