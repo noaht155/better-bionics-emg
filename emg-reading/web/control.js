@@ -9,46 +9,46 @@ const CONTROL_PARAMS = [
   { key: "mode", basic: true, label: "Mode", options: ["rules", "trigger", "lock", "blend"], help: "" },
   { key: "pulse_level", basic: true, modes: ["trigger", "rules"], label: "Clench level", min: 0.02, max: 0.8, step: 0.01, help: "effort that counts as a clench" },
   { key: "gap_s", modes: ["trigger", "rules"], label: "Clench pause s", min: 0.2, max: 2, step: 0.05, help: "pause after the last short clench that ends the count" },
-  { key: "rules_gap_s", modes: ["rules"], label: "Flick pause s", min: 0.2, max: 2, step: 0.05, help: "how long a trigger can stay off between flicks of one repeat; a repeat at the highest count fires straight away, lower counts wait this long" },
+  { key: "rules_gap_s", modes: ["rules"], label: "Flick pause s", min: 0.2, max: 2, step: 0.05, help: "longest gap between flicks that still counts as one repeat" },
   { key: "long_s", modes: ["trigger"], label: "Long clench s", min: 0.2, max: 2, step: 0.05, help: "a clench held this long is fist, shorter ones are counted" },
   { key: "release_with", modes: ["trigger"], label: "Release with", options: ["point", "open"], help: "two flicks of this gesture go back to picking a grip. point keeps the open hand for opening only" },
-  { key: "pinch_clenches", modes: ["trigger"], label: "Pinch clenches", min: 1, max: 2, step: 1, help: "clenches for pinch, tripod and key are this, +1 and +2. 2 means a single clench picks nothing, most false picks were single clenches" },
+  { key: "pinch_clenches", modes: ["trigger"], label: "Pinch clenches", min: 1, max: 2, step: 1, help: "clenches for pinch (tripod +1, key +2). 2 stops single clenches picking, the most common false pick" },
   { key: "double_s", modes: ["trigger"], label: "Double flick s", min: 0.3, max: 2, step: 0.05, help: "two flicks within this time go back to picking a grip" },
-  { key: "still_gate", modes: ["lock", "blend", "trigger", "rules"], label: "Arm still only", help: "no grip is picked, switched or released while the arm moves (accelerometer or gyro, limits from the model's session); closing and opening still follow effort. Cut false picks during arm activity by about 2.5x in the replay" },
-  { key: "smooth_s", modes: ["blend"], label: "Smoothing s", min: 0, max: 1.5, step: 0.05, help: "how long the grip probabilities are averaged over, longer is steadier but slower to change shape" },
-  { key: "rules_smooth_s", modes: ["rules"], label: "Smoothing s", min: 0, max: 0.5, step: 0.05, help: "how long the class probabilities are averaged over before the rules read them; 0.05 halved false locks and releases in the replay, longer also swallows quick flicks" },
-  { key: "lock_s", modes: ["blend"], label: "Lock after s", min: 0, max: 2, step: 0.05, help: "one grip above the threshold this long locks the shape, 0 never locks" },
-  { key: "threshold", label: "Threshold", min: 0, max: 0.99, step: 0.01, help: "probability at which a class counts (a vote, or a rule's class being on)" },
-  { key: "vote_n", modes: ["lock", "trigger"], label: "Votes", min: 1, max: 15, step: 1, help: "steps in a row (50 ms each) the same grip has to win to start" },
+  { key: "still_gate", modes: ["lock", "blend", "trigger", "rules"], label: "Arm still only", help: "no picks, switches or releases while the arm moves; closing and opening still work. Cut false picks about 2.5x" },
+  { key: "smooth_s", modes: ["blend"], label: "Smoothing s", min: 0, max: 1.5, step: 0.05, help: "averaging time, longer is steadier but slower" },
+  { key: "rules_smooth_s", modes: ["rules"], label: "Smoothing s", min: 0, max: 0.5, step: 0.05, help: "averaging time before the rules read the model. 0.05 halved false picks, longer misses quick flicks" },
+  { key: "lock_s", modes: ["blend"], label: "Lock after s", min: 0, max: 2, step: 0.05, help: "a grip this sure for this long locks the shape, 0 never locks" },
+  { key: "threshold", label: "Threshold", min: 0, max: 0.99, step: 0.01, help: "how sure the model must be for a class to count" },
+  { key: "vote_n", modes: ["lock", "trigger"], label: "Votes", min: 1, max: 15, step: 1, help: "steps in a row (50 ms each) a grip must win to start" },
   { key: "start_level", modes: ["lock", "blend"], label: "Start level", min: 0.01, max: 0.6, step: 0.01, help: "effort that counts as a rise from rest" },
-  { key: "onset_s", modes: ["lock"], label: "Onset s", min: 0.1, max: 5, step: 0.05, help: "time after crossing the start level in which a grip can still be picked" },
-  { key: "closure_mode", modes: ["lock"], label: "Closure", options: ["position", "speed"], help: "position: effort sets how far the hand is closed. speed: effort above the hold level closes, below opens" },
-  { key: "gain", label: "Gain", min: 0, max: 10, step: 0.1, help: "closure per unit of effort (position) or per second (speed, trigger, rules)" },
-  { key: "hold_level", modes: ["lock", "trigger", "rules"], label: "Hold level", min: 0, max: 0.6, step: 0.01, help: "effort above this closes, below it the hand holds (speed closure, trigger, rules)" },
-  { key: "hold_on_relax", modes: ["lock", "blend"], label: "Hold on relax", help: "relaxing keeps the hand where it is instead of opening it" },
-  { key: "release_mode", modes: ["lock", "blend"], label: "Release", options: ["rest_or_class", "either", "open_class", "rest"], help: "rest_or_class: rest or the open hand wins, or effort stays low. open_class: the open hand gesture. rest: effort stays low. either: open hand or low effort" },
-  { key: "release_n", modes: ["lock", "blend"], label: "Release votes", min: 1, max: 10, step: 1, help: "steps in a row the open hand (or rest, in rest_or_class) has to win to release" },
+  { key: "onset_s", modes: ["lock"], label: "Onset s", min: 0.1, max: 5, step: 0.05, help: "time after the start level in which a grip can be picked" },
+  { key: "closure_mode", modes: ["lock"], label: "Closure", options: ["position", "speed"], help: "position: effort sets how closed. speed: above the hold level closes, below opens" },
+  { key: "gain", label: "Gain", min: 0, max: 10, step: 0.1, help: "how fast or far effort closes the hand" },
+  { key: "hold_level", modes: ["lock", "trigger", "rules"], label: "Hold level", min: 0, max: 0.6, step: 0.01, help: "effort above this closes, below it the hand holds" },
+  { key: "hold_on_relax", modes: ["lock", "blend"], label: "Hold on relax", help: "relaxing keeps the hand where it is" },
+  { key: "release_mode", modes: ["lock", "blend"], label: "Release", options: ["rest_or_class", "either", "open_class", "rest"], help: "what lets go: rest_or_class (rest, open hand or low effort), open_class (open hand), rest (low effort), either (open hand or low effort)" },
+  { key: "release_n", modes: ["lock", "blend"], label: "Release votes", min: 1, max: 10, step: 1, help: "steps in a row the release class must win" },
   { key: "release_level", modes: ["lock", "blend"], label: "Release level", min: 0, max: 0.5, step: 0.01, help: "effort below which the hand counts as at rest" },
-  { key: "release_s", modes: ["lock", "blend"], label: "Release s", min: 0, max: 3, step: 0.05, help: "time below the release level before the grip lets go" },
-  { key: "max_distance", lda: true, label: "Max distance", min: 0, max: 15, step: 0.5, help: "LDA models only: windows farther than this from the grip they won count as rest, lower is stricter. 6 tested, 0 turns it off" },
-  { key: "spring_w", label: "Spring", min: 0, max: 30, step: 0.5, help: "how fast the hand follows its target, 0 jumps straight there" },
+  { key: "release_s", modes: ["lock", "blend"], label: "Release s", min: 0, max: 3, step: 0.05, help: "time below the release level before letting go" },
+  { key: "max_distance", lda: true, label: "Max distance", min: 0, max: 15, step: 0.5, help: "LDA only: lower counts more unclear windows as rest. 6 tested, 0 is off" },
+  { key: "spring_w", label: "Spring", min: 0, max: 30, step: 0.5, help: "how fast the hand follows, 0 jumps straight there" },
 ];
 // The mode's help line only describes the chosen mode
 const MODE_HELP = {
   rules: "the mapping picks the pose; then squeezing closes, open opens, relaxing holds",
-  trigger: "the fixed version of rules: long clench fist, 1 short pinch, 2 tripod, 3 key, point from the model, two point flicks go back",
+  trigger: "fixed rules: long clench fist, 1 short pinch, 2 tripod, 3 key, two point flicks go back",
   lock: "votes pick a grip while effort rises from rest, then it locks until a release",
-  blend: "the hand closes with effort straight away towards a mix of the likely grips, the shape settles as the model firms up",
+  blend: "closes with effort straight away towards a mix of likely grips",
 };
 // The haptics that run with it (haptics.py), each setting only shown for the haptics mode that uses it
 const HAPTIC_PARAMS = [
-  { key: "haptic_floor", label: "Lowest duty", min: 0, max: 90, step: 1, help: "duty the outputs start at above 0, so a light touch is felt. Coin motors don't turn under about 30 to 40 %, set it to the lowest duty you feel" },
-  { key: "haptic_strength", label: "Pattern strength", min: 10, max: 100, step: 5, help: "duty of the selection patterns" },
-  { key: "haptic_full_force", label: "Full force N", min: 2, max: 100, step: 1, help: "force of the hand in 3D contact on what it touches that runs the motors at full duty" },
+  { key: "haptic_floor", label: "Lowest duty", min: 0, max: 90, step: 1, help: "weakest buzz, so a light touch is felt. Use the Feel test on the Haptics tab to find it" },
+  { key: "haptic_strength", label: "Pattern strength", min: 10, max: 100, step: 5, help: "strength of the pick and release patterns" },
+  { key: "haptic_full_force", label: "Full force N", min: 2, max: 100, step: 1, help: "3D contact force that gives full buzz" },
 ];
 // Each surface's pulse rate (haptics.SURFACE_DEFAULTS), the help only under the first
 const SURFACE_PARAMS = [
-  { key: "hz", label: "Pulses Hz", min: 0.5, max: 8, step: 0.5, help: "pulses per second, on at the force's duty and off in between: fast for slippery, slow for rough" },
+  { key: "hz", label: "Pulses Hz", min: 0.5, max: 8, step: 0.5, help: "pulses per second: fast for slippery, slow for rough" },
 ];
 
 function showSurfaces() {
@@ -116,7 +116,7 @@ function hapticEditor(h) {
     adv = num("step_ms", h.step_ms, step, 500, step, "Ms per motor");
   }
   if (adv) smart += num("strength", h.strength, 10, 100, 5, "Strength %");
-  const note = h.pattern === "default" ? `<small>The event's own pattern: picks play the grip's code, lock sweeps round the band and unlock sweeps back.</small>`
+  const note = h.pattern === "default" ? `<small>The usual pattern: the grip's code for picks, a sweep for lock and unlock.</small>`
     : h.pattern === "none" ? "<small>Nothing plays when this rule fires.</small>" : "";
   // One line: the pattern, its settings, Advanced and Play; the exact times go on a second line when Advanced is on
   return `<div class="haptic-edit"><div class="haptic-line">${smart}

@@ -113,8 +113,8 @@
           </optgroup>
         </select>
       </label>
-      <label class="check" data-protocol="A F"><input type="checkbox" name="quick"> Quick calibration after putting
-        the band on: 2 repetitions in each ticked posture, nothing else</label>
+      <label class="check" data-protocol="A F"><input type="checkbox" name="quick"> Quick calibration: 2 rounds per
+        ticked posture, nothing else</label>
       <fieldset id="postures"><legend>Postures</legend></fieldset>
       <fieldset id="f-signs" data-protocol="F"><legend>Signs</legend></fieldset>
       <fieldset id="moves" data-protocol="C">
@@ -242,10 +242,9 @@
 <main id="tab-vr" class="tab single" hidden>
   <section>
     <h1>VR</h1>
-    <p class="muted">What the person in the headset sees, drawn here from the headset's own simulation.</p>
-    <p class="muted help">The prosthetic
-      hand follows the control layer while a model or the simulated model runs; the free hand is on the controller.
-      Settings here and in the headset are the same ones. The Quest connects over USB when this app runs.</p>
+    <p class="muted">What the person in the headset sees.</p>
+    <p class="muted help">The prosthetic hand follows Control while a model or Simulate runs, the free hand follows the
+      controller. Settings here and in the headset are the same. The Quest connects over USB.</p>
     <div class="contact-layout">
       <div class="contact-view">
         <canvas id="vr-canvas" tabindex="0"></canvas>
@@ -261,8 +260,8 @@
           <button id="vr-lens">Measure the lens</button>
         </div>
         <p id="vr-lens-status" class="muted"></p>
-        <label class="check"><input type="checkbox" id="vr-keep-video"> Keep the headset's picture and hand angles
-          with each session (about 22 MB a minute, off at every start)</label>
+        <label class="check"><input type="checkbox" id="vr-keep-video"> Save the headset video and hand angles with
+          each session (about 22 MB a minute, off at every start)</label>
         <div id="vr-status" class="battery-detail"></div>
         <h2>Tracking</h2>
         <p id="vr-tracking" class="muted"></p>
@@ -294,7 +293,7 @@
     <div class="toolbar">
       <label class="check"><input type="checkbox" id="sig-filtered" checked> Filtered (f)</label>
       <label class="check"><input type="checkbox" id="sig-spectrum"> Spectrum (s)</label>
-      <span class="muted">Same filter as the recordings and the haptics. Raw has each channel's mean removed.</span>
+      <span class="muted">Same filter as recordings and haptics. Raw: each channel's mean removed.</span>
     </div>
     <canvas id="signals" width="1200" height="760"></canvas>
   </section>
@@ -303,13 +302,11 @@
 <main id="tab-hum" class="tab single" hidden>
   <section>
     <h1>Hum</h1>
-    <p class="muted">The warning bar shows the mains hum each pad picks up before the filter.</p>
-    <p class="muted help">Whether that matters
-      depends on how much of it gets past the filter compared with the signal the models and haptics see. Read it
-      with the arm relaxed: that is when the signal is smallest and hum counts most.</p>
+    <p class="muted">Mains hum each pad picks up, before the filter.</p>
+    <p class="muted help">Check it with the arm relaxed: the EMG is smallest then, so hum matters most.</p>
     <h2>Per channel</h2>
     <div class="table-scroll"><table id="hum-live"></table></div>
-    <p class="muted">Share: how much of the filtered signal is hum that got past the filter.</p>
+    <p class="muted">Share: how much of the filtered signal is leftover hum.</p>
     <h2>Warning</h2>
     <div class="controls">
       <select id="hum-mute-for" aria-label="Mute for">
@@ -325,12 +322,10 @@
 <main id="tab-calibrate" class="tab single" hidden>
   <section>
     <h1>Calibration</h1>
-    <p class="muted">For troubleshooting.</p>
-    <p class="muted help">Normally the haptics take their levels from the session the running model was
-      calibrated on (every rest cue in every posture and every grip), and start by themselves with the model. This
-      measures each channel's rest and squeeze level from a short recording instead and saves calibration.json, which
-      Start haptics on the Haptics tab uses. The rest level is set high (99th percentile of the rest times 1.5) so the
-      outputs stay off at rest.</p>
+    <p class="muted">Manual haptic levels, for troubleshooting.</p>
+    <p class="muted help">Normally the haptics take their levels from the running model's calibration session. This
+      records rest and squeeze per channel instead, for Start haptics on the Haptics tab. Rest is set high so the
+      motors stay off when relaxed.</p>
     <div class="row narrow">
       <label>Seconds per phase <input id="cal-seconds" type="number" min="2" max="30" value="5"></label>
       <label class="check"><input type="checkbox" id="cal-car" checked> Common average reference</label>
@@ -348,10 +343,8 @@
 <main id="tab-train" class="tab single" hidden>
   <section>
     <h1>Train</h1>
-    <p class="muted">Every model trains here: LDA (seconds, on the CPU) or the ring network (on the GPU, only on the
-      training desktop, needs torch).</p>
-    <p class="muted help">Both use 200 ms windows of the filtered EMG. Grip sessions (protocols A to D)
-      and sign sessions (E and F) train separate models, so they can't be ticked together.</p>
+    <p class="muted">Train an LDA (seconds, any computer) or a ring network (GPU desktop only).</p>
+    <p class="muted help">Grip sessions (A to D) and sign sessions (E, F) train separate models, so pick one kind.</p>
     <div id="train-where" class="row filters" hidden>
       <label class="check"><input type="radio" name="train-where" value="here" checked> This computer</label>
       <label class="check"><input type="radio" name="train-where" value="hub"> The hub</label>
@@ -396,11 +389,10 @@
     <table id="net-table" hidden></table>
     <details id="net-log-box" class="log" hidden><summary>Log <span id="net-log-last"></span></summary><pre id="net-lines"></pre></details>
     <h2>Calibrate a network</h2>
-    <p class="muted">Fits the per-person transform and the output layer on the chosen repetitions of a session recorded
-      at the current band position, scores it on the other repetitions and saves the calibrated network.</p>
-    <p class="muted help">A sign
-      network takes a sign session; there the repetitions are its rounds (round 1 is the first time each sign comes up
-      in each posture). LDA models don't need this, train one on the new session instead.</p>
+    <p class="muted">Fits a network to the current band position from some rounds of a new session, and scores it on
+      the rest.</p>
+    <p class="muted help">Sign networks need a sign session. Round 1 is the first time each sign comes up. LDA doesn't
+      need this, train a new one instead.</p>
     <div class="row narrow">
       <label>Network <select id="net-base"></select></label>
       <label>Session <select id="net-session"></select></label>
@@ -409,9 +401,8 @@
     <div class="controls"><button id="net-calibrate">Calibrate</button></div>
     <div class="archived">
     <h2>Evaluate networks</h2>
-    <p class="muted">Grip sessions only. Leaves each session out in turn, trains on the others and tests on it, without
-      and with a 2-repetition calibration, against LDA on the same windows. Newest only scores the newest session on a
-      network that hasn't seen it, do that before training on a new session. Uses the epochs above.</p>
+    <p class="muted">Grip sessions only. Scores each session on a network trained without it, with and without a
+      2-round calibration, against LDA. Newest: only the newest session, run it before training on it.</p>
     <div class="controls">
       <button id="net-eval-newest">Evaluate the newest session</button>
       <button id="net-eval">Evaluate all sessions</button>
@@ -428,8 +419,7 @@
         <input id="model-threshold" type="number" min="0" max="0.99" step="0.05" value="0.8">
       </label>
     </div>
-    <p class="muted">Below the threshold the output says unsure instead of guessing, it changes the running model
-      straight away. 0 always guesses. The Record tab's model view shows the same output.</p>
+    <p class="muted">Below the threshold the output says unsure. 0 always guesses. Applies straight away.</p>
     <div class="controls">
       <button id="model-use">Use this model</button>
       <button id="model-stop">Stop</button>
@@ -440,10 +430,8 @@
     <div id="live-label" class="big-label"></div>
     <canvas id="live-probs" width="900" height="320"></canvas>
     <h2>Finger angles</h2>
-    <p class="muted">Grip networks only. White: the hand the camera tracks. Orange: the angle head, trained to ignore how
-      hard the muscles fire. Magenta: the effort head, trained to use it (a finger bent halfway against fully). Both come
-      from the same pass of the network. Drag either to turn both. The match compares each with the camera on the base
-      and middle joints; the joints the network doesn't predict yet (spread, finger tips) are drawn relaxed.</p>
+    <p class="muted">Grip networks only. White: the camera. Orange: angle head (ignores effort). Magenta: effort head.
+      Drag to turn. Match compares base and middle joints with the camera.</p>
     <div class="hand-pair">
       <div><canvas id="net-hand" width="520" height="420"></canvas><div id="net-match" class="big-label"></div></div>
       <div><canvas id="net-hand-effort" width="520" height="420"></canvas><div id="net-match-effort" class="big-label"></div></div>
@@ -456,11 +444,9 @@
   <section id="ctl-main">
     <h1>Grip control</h1>
     <p class="muted">The model's output drives a virtual hand.</p>
-    <p class="muted help">Effort is each channel's envelope scaled between the rest
-      and max levels of the model's newest training session, or the session a network was calibrated on (the haptics'
-      levels), mean over the channels with pad contact. In rules mode the mapping says which pattern picks which pose;
-      while a pose is held, squeezing closes the hand in proportion to effort. Every setting applies straight away
-      while it runs.</p>
+    <p class="muted help">Effort is how hard the muscles work, 0 relaxed to 1 at max (levels from the model's
+      calibration session). The mapping says which pattern picks which pose. While a pose is held, squeezing closes
+      the hand further. Settings apply straight away.</p>
     <div class="row narrow">
       <label>Model <select id="ctl-model"></select></label>
     </div>
@@ -482,28 +468,26 @@
           <button id="ctl-reset">Reset counts</button><button id="ctl-contact-open">3D contact</button></div>
         <div id="ctl-sim" hidden>
           <h2>Simulated model</h2>
-          <p class="muted">No band or model: these play the model's output with the picked model's classes. Click a
-            class or press its number to make the model sure of it, 0 for rest. Hold space for full effort.</p>
+          <p class="muted">No band needed. Click a class or press its number, 0 for rest. Hold space for full
+            effort.</p>
           <div id="ctl-sim-classes" class="controls sim-classes"></div>
           <div id="ctl-sim-params"></div>
         </div>
       </div>
       <div class="ctl-plots">
         <h2>Last 10 s</h2>
-        <p class="muted">White: effort. Pink: closure. Dashed: start level (yellow), hold level (grey), release level
-          (red); in trigger and rules mode clench level (yellow) and hold level. Green lines mark starts, red lines
-          releases.</p>
+        <p class="muted">White: effort. Pink: closure. Dashed: start or clench level (yellow), hold (grey), release
+          (red). Green lines: picks. Red lines: releases.</p>
         <canvas id="ctl-trace" width="900" height="220"></canvas>
         <div id="ctl-output" hidden>
           <h2>Model output</h2>
           <canvas id="ctl-probs" width="900" height="260"></canvas>
         </div>
         <h2>Cued test</h2>
-        <p class="muted">Asks for each pose the mapping picks while relaxed, in random order: pick it, hold, release, then
-          stay relaxed. Scores how often and how fast each worked and what fired that wasn't asked for.</p>
-        <p class="muted help">A cue ends early once it is done. Wrong: another pose picked while a pose was asked
-          for. Dropped: released during the hold. False: any pick during the relaxed pause, the arm may move there as
-          in daily life. Cues and scores go into the run's log.</p>
+        <p class="muted">Asks for each mapped pose in turn and scores how well it worked.</p>
+        <p class="muted help">Each cue: pick the pose, hold, release, relax. Wrong: another pose picked. Dropped:
+          released during the hold. False: a pick while relaxed (moving the arm is fine then). Results go into the
+          run's log.</p>
         <div class="row narrow">
           <label>Rounds <input id="ctl-cue-rounds" type="number" min="1" max="10" value="3"></label>
           <label>Seconds per cue <input id="ctl-cue-s" type="number" min="2" max="20" step="1" value="6"></label>
@@ -515,8 +499,7 @@
       </div>
       <div class="ctl-settings">
         <h2>Profile</h2>
-        <p class="muted">The settings and haptics, saved per person. Picking a profile applies it straight away.
-          Changes apply live, Save keeps them in the profile.</p>
+        <p class="muted">Settings and haptics, saved per person. Changes apply live, Save keeps them.</p>
         <div class="row filters">
           <label class="check"><input type="radio" name="ctl-profile-filter" value="all" checked> All profiles</label>
           <label class="check"><input type="radio" name="ctl-profile-filter" value="model"> Built on this model</label>
@@ -537,15 +520,15 @@
           <label>Mapping <select id="ctl-mapping-select"></select></label>
           <span id="ctl-mapping-name"></span>
           <button id="ctl-mapping-open">Configure mapping</button>
-          <small>Which pattern picks which pose, and what each one plays on the motors. Picking a mapping applies it
-            straight away. Rules mode uses all of it; lock, blend and trigger only take which class stands for which
-            grip from the held rules.</small>
+          <small>Which pattern picks which pose, and what the motors play. Lock, blend and trigger modes only use its
+            held rules.</small>
         </div>
         <h2>Haptics</h2>
-        <p class="muted">The motors play a rule's haptic once it fires, and follow the force while the 3D hand touches something.</p>
-        <p class="muted help">Picks start as the grip's code: fist one long, pinch one short, tripod two, key three,
-          point two long; release a fading buzz; lock and unlock a sweep round the band. Otherwise, while the hand in 3D contact touches something (object or desk), they vibrate with the
-          force it presses with and pulse on top at each surface's rate, set on the 3D contact page.</p>
+        <p class="muted">The motors play a pattern when a rule fires, and follow the grip force while the 3D hand
+          touches something.</p>
+        <p class="muted help">Grip codes: fist one long, pinch one short, tripod two, key three, point two long.
+          Release fades out, lock and unlock sweep round the band. On touch, strength follows force and the pulse
+          rate follows the surface (set on the 3D contact page).</p>
         <div id="ctl-haptic-params"></div>
         <details id="ctl-advanced">
           <summary>Advanced</summary>
@@ -557,12 +540,10 @@
   <section id="ctl-contact-page" hidden>
     <button id="ctl-contact-back" class="back">&larr; Grip control</button>
     <h1>Contact</h1>
-    <p class="muted">The Control tab's hand in 3D, grasping an object under gravity.</p>
-    <p class="muted help">It follows the control layer while a model
-      or the simulated model runs; each finger closes until it touches the object, then presses with a force set by
-      effort, so a light grip lets a heavy object slide out. You place the hand and the object, the forearm only gives
-      the gesture and effort. The motors vibrate with the force the hand presses with and pulse faster the more slippery
-      the surface it touches.</p>
+    <p class="muted">The Control hand in 3D, grasping objects under gravity.</p>
+    <p class="muted help">Fingers close until they touch, then press with your effort, so a light grip lets a heavy
+      object slip. Move the hand with the keys, the arm only gives the grip and effort. Motors follow the force and
+      pulse faster on slippery surfaces.</p>
     <p id="ctl-contact-error" class="error"></p>
     <div class="contact-layout">
       <div class="contact-view">
@@ -596,14 +577,10 @@
         <div class="controls"><button id="ctl-contact-test">Test touch</button><button id="ctl-contact-rub">Rub along</button>
           <button id="ctl-contact-gradient">Gradient</button>
           <p id="ctl-contact-test-state" class="surface-key"></p></div>
-        <p class="muted">Test touch makes the hand grip the rail with the pressure as its effort, no band needed.</p>
-        <p class="muted help">Arrows
-          jump it to the next section, Shift and arrows slide it along gripping, Rub along slides it to the other end.
-          Gradient swaps the rail for one whose friction runs smoothly from section to section, so what lies between
-          can be felt. Colour and pulse rate both follow friction everywhere: between two surfaces' frictions, between
-          their colours and rates. The settings below follow the surface being felt and are saved
-          with the profile. Record keeps a surface's rate with the note, so the ones that felt right can be found again;
-          Use puts a record's rates back.</p>
+        <p class="muted">Test touch grips the rail with a set pressure, no band needed.</p>
+        <p class="muted help">Arrows jump to the next section, Shift and arrows slide along, Rub along slides to the
+          other end. Gradient blends friction smoothly between sections. The settings below are for the surface being
+          felt and save with the profile. Record keeps them with a note, Use puts them back.</p>
         <div class="row narrow"><label>Surface <select id="ctl-contact-surface"></select></label></div>
         <div id="ctl-contact-surface-params"></div>
         <div class="row"><label>Note <input id="ctl-contact-note" placeholder="how it felt"></label></div>
@@ -620,17 +597,15 @@
         <p class="surface-key"><span class="slippery">slippery</span><span class="smooth">smooth</span>
           <span class="normal">normal</span><span class="rough">rough</span></p>
         <p class="muted">Objects show the colour of their surface.</p>
-        <p class="muted help">The rail on the far side of the desk is fixed and
-          has one section of each, slippery to rough (on the Quest slippery is on your right): grip it and slide the
-          hand along to compare them. Ready on the rail puts the open hand over its slippery end. Which surface each object is: <code>sim.SURFACE_OF</code>.</p>
+        <p class="muted help">The rail at the back of the desk has one section of each, slippery to rough (on the
+          Quest slippery is on your right). Grip it and slide along to compare.</p>
         <h2>Hand</h2>
         <div class="controls"><button id="ctl-contact-hand-ready">Ready on the object</button>
           <button id="ctl-contact-hand-rail">Ready on the rail</button>
           <button id="ctl-contact-hand-start">Reset hand</button></div>
-        <p class="muted">Ready on the object puts the open hand 2 cm short of the object, turned for its grasp: the can
-          and ball from the side, the block and small cube from above with three fingers, the pen from above with a
-          pinch.</p>
-        <p class="muted help">Then close it with the arm.</p>
+        <p class="muted">Ready on the object puts the open hand just short of it, turned for its grasp.</p>
+        <p class="muted help">Can and ball from the side, block and small cube from above with three fingers, pen
+          with a pinch. Then close it with the arm.</p>
         <h2>Grip</h2>
         <div id="ctl-contact-readout" class="contact-readout"></div>
       </div>
@@ -639,16 +614,12 @@
   <section id="ctl-mapping-page" hidden>
     <button id="ctl-mapping-back" class="back">&larr; Grip control</button>
     <h1>Mapping</h1>
-    <p class="muted">Each line: if a trigger happens in a pattern, then do this.</p>
-    <p class="muted help">Clench is effort above the clench level,
-      in any hand shape; the other triggers are the model's classes, on while their probability is at least the
-      threshold. Held: on for at least this long. Repeated: this many short times with pauses under the pause time
-      in between; held 0 s acts on the first step the trigger is on. The first list runs while relaxed (no grip),
-      the second while holding a grip. A pose picks it (while holding it switches at the same closure), release goes
-      back to relaxed, close and open move the hand while their trigger stays on. The higher rule wins when two fire
-      together. Hover a pose in the Then list to see it. Haptic is what the motors play once the rule fires; nothing plays while a pattern is still being counted. New rules start with what
-      their action played before (the grip's code, a fading buzz for release); default is only needed for lock,
-      which sweeps one way to lock and back to unlock. Changes apply straight away.</p>
+    <p class="muted">Each line: if this pattern happens, do this.</p>
+    <p class="muted help">Clench: effort over the clench level, any hand shape. Other triggers are model classes, on
+      while the model is sure enough. Held: on for at least this long. Repeated: this many short times in a row. The
+      first list works while relaxed, the second while holding a grip. The higher rule wins when two fire together.
+      Hover a pose to see it. Haptic: what the motors play when the rule fires (default: the usual pattern for that
+      action). Changes apply straight away.</p>
     <p class="ctl-mapping">Editing mapping <b id="ctl-mapping-current"></b></p>
     <div class="row narrow">
       <label>New name <input id="ctl-mapping-save-name" placeholder="name"></label>
@@ -668,7 +639,7 @@
         <option value="F">Signs (F)</option>
       </select></label>
     </div>
-    <p class="muted">The If list offers the classes this protocol trains (and clench for grips); follows the model when it changes.</p>
+    <p class="muted">The If list shows this protocol's classes and follows the model.</p>
     <h3 class="rules-title">From relaxed</h3>
     <table class="ctl-rules" data-section="relaxed"></table>
     <div class="controls"><button class="ctl-rule-add" data-section="relaxed">Add rule</button></div>
@@ -685,11 +656,9 @@
 <main id="tab-cursor" class="tab single" hidden>
   <section>
     <h1>Cursor</h1>
-    <p class="muted">A fixed map from muscle activity to a dot, nothing is trained: you learn the map. Each channel's
-      level (envelope between the rest and max levels of the chosen session, the haptics' levels) pulls the dot
-      towards that electrode's direction, so which side of the forearm works sets the direction and how hard sets the
-      distance. Relaxed sits in the middle. With targets on: hold the dot in the middle, a target lights up, get in and
-      stay for the dwell time. Every target run is logged to data/cursor/.</p>
+    <p class="muted">Muscle activity moves a dot on a fixed map, nothing is trained: you learn the map. Each channel
+      pulls the dot towards its side of the forearm, harder goes further. Targets on: hold the middle, then reach the
+      lit target and stay. Runs are logged to data/cursor/.</p>
     <div class="row narrow">
       <label>Levels from <select id="cur-session"></select></label>
     </div>
@@ -721,8 +690,7 @@
 <main id="tab-haptics" class="tab single" hidden>
   <section>
     <h1>Haptics</h1>
-    <p class="muted">Drives the ESP32 outputs from each channel's envelope, scaled between the calibrated rest and max.
-      Close the PlatformIO monitor first.</p>
+    <p class="muted">Drives the motors from each channel's EMG level. Close the PlatformIO monitor first.</p>
     <div class="row narrow">
       <label>Link
         <select id="esp-link">
@@ -739,18 +707,17 @@
       <button id="hap-stop">Stop</button>
       <button id="esp-test">Test outputs</button>
     </div>
-    <p class="muted">Motors on: a motor switched off stays at 0 in every mode, for one that puts noise in the EMG
-      (the motor noise test below says which). Saved on this computer.</p>
+    <p class="muted">Motors on: a motor switched off stays off in every mode, for one that puts noise in the EMG.
+      Saved on this computer.</p>
     <div class="row narrow" id="hap-motors"></div>
     <p id="hap-status" class="muted"></p>
     <p id="hap-error" class="error"></p>
     <canvas id="outputs" width="900" height="260"></canvas>
     <pre id="esp-log"></pre>
     <h2>Feel test</h2>
-    <p class="muted">The lowest duty each motor is felt at. Press Felt it (or space) as soon as you feel the motor.</p>
-    <p class="muted help">With the motors where they sit in use and the haptics stopped, each motor switched on climbs
-      from 5 % in 5 % steps every 1.2 s until you feel it. The lowest duty for the haptics is the highest of them, so
-      every motor is felt; Use it sets it on the Control tab's profile (Save there to keep it).</p>
+    <p class="muted">Finds the weakest buzz you can feel on each motor.</p>
+    <p class="muted help">Haptics stopped, motors in place. Each motor ramps up from 5 %, press Felt it (or space) as
+      soon as you feel it. Use it sets the result as the lowest duty on Control, Save the profile to keep it.</p>
     <div class="controls"><button id="feel-start">Run</button><button id="feel-felt" class="primary">Felt it (space)</button>
       <button id="feel-stop">Cancel</button><button id="feel-use" hidden>Use it</button></div>
     <p id="feel-prompt"></p>
@@ -758,10 +725,8 @@
     <pre id="feel-result"></pre>
     <h2>Motor noise test</h2>
     <p class="muted">Do the motors show up in the EMG, and only while squeezing?</p>
-    <p class="muted help">With the band and the motors on as
-      in use, the haptics stopped and the arm resting still, run each task once: relaxed (about 1.5 min), then light
-      and hard squeeze (about 1.5 min each, relax when it says so). Each on block is compared with the same arm with
-      the motors off. Saved in <code>data/motor-noise/</code>.</p>
+    <p class="muted help">Haptics stopped, band and motors on as in use. Run each task once, about 1.5 min each:
+      relaxed, then light and hard squeeze, following the prompts. Saved in <code>data/motor-noise/</code>.</p>
     <div class="row narrow">
       <label>Task <select id="noise-task">
         <option value="relaxed">Relaxed</option>
@@ -781,17 +746,15 @@
 <main id="tab-sync" class="tab single" hidden>
   <section>
     <h1>Sync</h1>
-    <p class="muted">Sessions can be recorded on any computer, the networks train on the desktop with the GPU (the
-      hub).</p>
-    <p class="muted help">This computer sends its finished sessions to the hub, the Train tab can train there, and the models it
-      saves are downloaded here to run with this computer's armband.</p>
+    <p class="muted">Sends sessions to the hub (the GPU desktop) and gets its models back.</p>
+    <p class="muted help">Record on any computer, train on the hub from the Train tab, then download the models here to
+      run with this computer's armband.</p>
     <p id="sync-serving" hidden></p>
     <div id="backup" hidden>
       <h2>Backup</h2>
-      <p class="muted">Every ended session is copied into this folder and checked, after each session recorded here
-        and each one a device sends.</p>
-      <p class="muted help">Pick a folder the Proton Drive app syncs, or a USB stick. Nothing in it is ever
-        overwritten or deleted. A device deletes a session it sent only when its app closes and the backup has it too.</p>
+      <p class="muted">Copies every finished session into this folder and checks it.</p>
+      <p class="muted help">Pick a Proton Drive folder or a USB stick. Nothing in it is overwritten or deleted. A
+        device only deletes a sent session once the backup has it too.</p>
       <div class="row">
         <label>Folder <input id="backup-folder" placeholder="a folder in Proton Drive"></label>
       </div>
@@ -805,8 +768,8 @@
     </div>
     <div id="sync-device">
       <h2>Hub</h2>
-      <p class="muted">The hub's address on the tailnet and the token it made for this computer
-        (<code>python hub.py add-device NAME</code> on the hub, which runs the app with <code>--hub</code>).</p>
+      <p class="muted">The hub's address and this computer's token (<code>python hub.py add-device NAME</code> on the
+        hub).</p>
       <div class="row">
         <label>Address <input id="sync-url" placeholder="http://noah-desktop:8000"></label>
         <label>Device token <input id="sync-token" type="password" autocomplete="off"></label>
@@ -816,14 +779,11 @@
       <p id="sync-live" class="muted"></p>
       <p id="sync-error" class="error"></p>
       <h2>Sessions</h2>
-      <p class="muted">Sends every finished session the hub doesn't have yet, stopped early ones too (training leaves
-        those out by itself).</p>
-      <p class="muted help">A broken connection carries on where it stopped on the next send, and a session only
-        appears on the hub once every file arrived intact. Nothing on either side is overwritten. When the app on
-        this computer closes, sessions the hub and its backup both hold byte for byte are deleted here, except the
-        ones this computer's models take their levels from.</p>
-      <label class="check"><input type="checkbox" id="sync-auto"> Send new sessions by themselves whenever the hub can
-        be reached, never during a recording</label>
+      <p class="muted">Sends every finished session the hub doesn't have yet.</p>
+      <p class="muted help">A broken upload carries on at the next send. Nothing is overwritten. When this app closes,
+        sessions safe on the hub and its backup are deleted here, except ones a model here needs.</p>
+      <label class="check"><input type="checkbox" id="sync-auto"> Send new sessions by themselves when the hub is
+        reachable, never while recording</label>
       <div class="controls">
         <button id="sync-send" class="primary">Send new sessions</button>
         <button id="sync-refresh">Refresh</button>
@@ -831,9 +791,8 @@
       <div class="table-scroll"><table id="sync-sessions"></table></div>
       <h2>Models</h2>
       <p class="muted">The hub's models that can run live.</p>
-      <p class="muted help">A model comes with the session its effort and haptic
-        levels are taken from, if this computer doesn't have it. Downloading also swaps Control mappings and
-        profiles both ways; where both computers have one of the same name, each keeps its own.</p>
+      <p class="muted help">A model brings the session its levels come from. Downloading also swaps Control mappings
+        and profiles; ones with the same name stay as they are on each computer.</p>
       <div class="table-scroll"><table id="sync-models"></table></div>
       <div class="controls"><button id="sync-fetch" class="primary">Download ticked</button></div>
       <p id="sync-step" class="muted"></p>
@@ -847,13 +806,12 @@
 <main id="tab-dev" class="tab single" hidden>
   <section>
     <h1>Dev</h1>
-    <p class="muted">For trying out page changes without recording. Nothing here is saved, except a delay test's result. Tests of changes that are
-      approved move to archived, shown with Show archived.</p>
+    <p class="muted">Try page changes without recording. Nothing is saved except delay test results. Approved tests
+      move to archived.</p>
     <div class="dev-test">
       <h2>Short run</h2>
-      <p class="muted">A real practice run with the protocol and postures picked on the Record tab, cut to a few cues
-        of at most 1.5 s and without breaks, so the cue panel, Mark bad, Stop and the end card can be tried in
-        seconds.</p>
+      <p class="muted">A practice run of the Record tab's protocol, cut to a few short cues with no breaks, to try the
+        cue panel, Mark bad, Stop and the end card quickly.</p>
       <div class="row narrow">
         <label>Cues <input id="dev-cues" type="number" min="1" max="50" value="6"></label>
       </div>
@@ -862,18 +820,15 @@
     </div>
     <div class="dev-test">
       <h2>Delay test</h2>
-      <p class="muted">Measures the camera and armband delay of the picked device once, without the ESP32, and saves the
-        label shift in <code>devices.json</code> for that device; commit it with a devlog entry. <span
-        id="delay-saved"></span></p>
-      <p class="muted">Armband round trip: switches the band between its test signal and normal recording 80 times and
-        times each switch in the EMG. The band only has to be on and streaming, worn or not, no haptics. About 40 s.</p>
+      <p class="muted">Measures the picked device's camera and armband delay and saves it in <code>devices.json</code>
+        (commit it with a devlog entry). <span id="delay-saved"></span></p>
+      <p class="muted">Armband round trip: the band only has to be on and streaming. About 40 s.</p>
       <button id="rtt-start">Measure round trip</button>
       <div class="bar"><div id="rtt-bar"></div></div>
       <p id="rtt-error" class="error"></p>
       <pre id="rtt-result"></pre>
-      <p class="muted">Camera: the screen flashes black and white 60 times, each held at least 0.4 s (under 3 flashes a
-        second). Hold a mirror so the camera sees the screen filling most of the picture, in a dim room. The screen's
-        own delay is included, so the camera is at most this late. Esc stops it. About 40 s.</p>
+      <p class="muted">Camera: the screen flashes 60 times. In a dim room, hold a mirror so the camera sees the screen.
+        Esc stops it. About 40 s.</p>
       <button id="flash-start">Start flashes</button>
       <p id="flash-error" class="error"></p>
       <pre id="flash-result"></pre>
@@ -882,13 +837,10 @@
     </div>
     <div class="dev-test">
       <h2>Hum test</h2>
-      <p class="muted">Is the hum worse on the MacBook than on the desktop? Put the band on once and leave it alone,
-        wait 5 min for the pads to settle, sit in the same seat with the arm relaxed on the table, Mac on the desk pad
-        in one spot. Record the desktop blocks here, then take the desktop off the band's WiFi, connect the Mac and
-        record its blocks in the Mac's app, then the last desktop block. Each block is saved in
-        <code>data/hum-test/</code> on the computer that recorded it, the table shows every block recorded on this
-        one. Recording a block again replaces it. The M blocks check the motors: alternate unplugged and plugged in
-        on the same fit, keep the arm still for a few seconds after each swap before recording.</p>
+      <p class="muted">Is the hum worse on the MacBook? Band on once, wait 5 min, same seat, arm relaxed on the table.
+        Record the desktop blocks here, move the band's WiFi to the Mac and record its blocks there, then the last
+        desktop block. M blocks: motors unplugged and plugged in by turns, arm still for a few seconds after each swap.
+        Saved in <code>data/hum-test/</code>, recording a block again replaces it.</p>
       <div class="row narrow">
         <label>Block <select id="hum-block"></select></label>
         <label>Seconds <input id="hum-seconds" type="number" min="5" max="120" value="60"></label>
@@ -902,17 +854,14 @@
     </div>
     <div class="dev-test">
       <h2>ML cache</h2>
-      <p class="muted">Network training keeps every session's windows in <code>ml/cache/</code>. Clearing it frees the
-        space; the next network job rebuilds what it needs, which takes a while per session. <span
-        id="cache-size"></span></p>
+      <p class="muted">Network training caches each session's windows in <code>ml/cache/</code>. Clearing frees the
+        space, the next job rebuilds it slowly. <span id="cache-size"></span></p>
       <button id="cache-clear" class="danger">Clear cache</button>
       <p id="cache-error" class="error"></p>
     </div>
     <div class="dev-test">
       <h2>Quick calibration end card</h2>
-      <p class="muted">The end card after a quick calibration session, with made-up numbers. It stays open without the
-        countdown. Calibrate is refused here (the session doesn't exist); the second button shows a made-up result
-        and Open it in Control.</p>
+      <p class="muted">The quick calibration end card with made-up numbers. Calibrate is refused here.</p>
       <div class="controls"><button data-quick="card">Before calibrating</button>
         <button data-quick="result">With a result</button></div>
     </div>
@@ -941,12 +890,10 @@
     <p id="conn-error" class="error"></p>
     <pre id="conn-result"></pre>
     <h2>Armband WiFi</h2>
-    <p class="muted" data-platform="win32">After the armband is switched on: forgets and rejoins its WiFi, switches
-      the adapter to DHCP for 5 s so the band sees an address request, then back to the static 192.168.4.2, and
-      restarts the stream. Asks for admin rights on the PC's screen. About 15 s.</p>
-    <p class="muted" data-platform="darwin">After the armband is switched on: finds its network, joins it, waits for
-      an address from the band and restarts the stream. The Mac has one WiFi adapter, so it leaves the home network
-      and the hub; rejoin the home network from the WiFi menu to sync. About 10 s.</p>
+    <p class="muted" data-platform="win32">Run after switching the armband on: rejoins its WiFi (with the short DHCP
+      switch the band needs) and restarts the stream. Asks for admin rights. About 15 s.</p>
+    <p class="muted" data-platform="darwin">Run after switching the armband on: joins its WiFi and restarts the
+      stream. The Mac leaves the home WiFi, rejoin it to sync. About 10 s.</p>
     <div class="row" data-platform="win32">
       <label>DHCP s (0 skips it) <input id="wifi-dhcp" type="number" min="0" max="60" step="1" value="5"></label>
     </div>
@@ -955,8 +902,7 @@
     <pre id="wifi-result"></pre>
     <h2>Armband battery</h2>
     <div id="battery-detail" class="battery-detail"></div>
-    <p class="muted">The drain rate comes from the last 15 minutes and needs about 5 minutes of streaming and a drop of
-      at least 1 % before it shows. Don't run the armband flat, it was recovered from a deep discharge once already.</p>
+    <p class="muted">Drain rate shows after about 5 min of streaming and a 1 % drop. Don't run the band flat.</p>
   </section>
 </main>
 
