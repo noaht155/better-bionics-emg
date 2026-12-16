@@ -3126,6 +3126,22 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   space); the highest of them is offered as the lowest duty for the Control profile. Up-ramps read a little high
   from reaction time.
 
+## 2026-12-16: band without the MindRove casing
+
+- Ref and bias pads taken off the MindRove module, every pad now in TPU mounts. First session
+  2026-12-16_133826 (protocol F, full, 1 bad cue).
+- Signal against the band (11-27, 12-01) and the socket (12-04): rest 4.6 to 18.6 uV (ch 0 and 7 highest, as on
+  both before), sign rise over rest on the best channel 4.8 to 11.8 times, same range as before. Hum at rest
+  (60 Hz, median of rest cues): ch 1 145 uV, ch 7 67, ch 3 49, the rest 4 to 25. Ch 1 was already the worst on
+  the band (85 to 108 uV on 11-27 and 12-01), so its pad or lead, not the new mounts.
+- Signs (`diagnostics/signs/socket.py` with the 12-04 socket session left out of the band set, 2 seeds,
+  calibrated on rounds 0 to 2, tested on 3 on), balanced %: band network calibrated 98.9 to 99.3, band plus
+  today's rounds 0 to 2 98.7, today only: network 98.3, LDA 97.8. One network on band and today's sessions:
+  today 99.1 to 99.4, band test session 94.6 to 96.3 (94 to 96 band only on 12-04). Wrist bends read as a sign
+  4 to 5 % (socket 0.3 to 1.4), no sign read as another more than 1 %.
+- So the new mounts match the band and the socket, and the band sessions stay usable with the app's normal
+  calibration. Uncalibrated is near chance as with the socket: always calibrate.
+
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 
 Now: control on the signs
@@ -3207,6 +3223,8 @@ Now: 3D contact
 Now: band
 - Hum since the new shell: ch 3 and 5 stay highest. Wiggle their wires at the hub while logging hum, resolder and
   strain relieve what jumps, then recalibrate (today's calibration was recorded in the noise).
+- TPU mounts (2026-12-16): ch 1 hum 145 uV at rest, check its pad and lead. Wrist bends read as a sign 4 to 5 %,
+  watch for false picks on wrist moves in Control. Needs a second session after taking it off and on.
 
 Now: haptics
 - Motors: firmware 0.2.1 is flashed and channels 0 and 1 follow the duty. When the ULN2003, MOSFETs or LEDs go
