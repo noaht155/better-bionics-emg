@@ -3133,7 +3133,10 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
 - Signal against the band (11-27, 12-01) and the socket (12-04): rest 4.6 to 18.6 uV (ch 0 and 7 highest, as on
   both before), sign rise over rest on the best channel 4.8 to 11.8 times, same range as before. Hum at rest
   (60 Hz, median of rest cues): ch 1 145 uV, ch 7 67, ch 3 49, the rest 4 to 25. Ch 1 was already the worst on
-  the band (85 to 108 uV on 11-27 and 12-01), so its pad or lead, not the new mounts.
+  the band (85 to 108 uV on 11-27 and 12-01), so its pad or lead, not the new mounts. Hum fell all session
+  (first to last rest cue: ch 0 83 to 9, ch 1 243 to 101, ch 7 87 to 49), so the pads were still bedding in; the
+  first rest cue paused for hum and the rest was recorded with hum allowed. Ch 0 and 7 rest noise is broadband
+  (10 to 26 uV, highest in the forward posture), not mains. No gaps, no clipping, no spikes.
 - Signs (`diagnostics/signs/socket.py` with the 12-04 socket session left out of the band set, 2 seeds,
   calibrated on rounds 0 to 2, tested on 3 on), balanced %: band network calibrated 98.9 to 99.3, band plus
   today's rounds 0 to 2 98.7, today only: network 98.3, LDA 97.8. One network on band and today's sessions:
