@@ -3152,7 +3152,7 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   only, no calibration, 98.2; its own rounds 0 to 2 99.2; both 98.8. Network on the first session only,
   uncalibrated 98.3 to 98.6, calibrated 99.2 to 99.5; band network calibrated 99.0; band plus first session
   calibrated 98.8 to 99.0. Wrist bends read as a sign 0 to 0.3 % (4 to 5 % on the first session's own test).
-  A model from one fitting carries over to the next even without calibration, which the band never did.
+  A model from one fitting carries over to the next even without calibration (one refit so far).
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 
