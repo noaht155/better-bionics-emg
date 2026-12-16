@@ -3153,6 +3153,19 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   uncalibrated 98.3 to 98.6, calibrated 99.2 to 99.5; band network calibrated 99.0; band plus first session
   calibrated 98.8 to 99.0. Wrist bends read as a sign 0 to 0.3 % (4 to 5 % on the first session's own test).
   A model from one fitting carries over to the next even without calibration (one refit so far).
+- More checks on both TPU sessions (local scripts, LDA unless named):
+  - Other direction: second session to first without calibration 99.3 (first to second 98.9); every sign over
+    96 % recall. Late November band sessions to the next one the same day: 92.9 to 99.1, wrist bends read as a
+    sign 0.9 to 10.6 % (TPU 1.9 and 3.0). Mid October 67 to 85.
+  - Without ch 1: 98.7 and 99.2, so the ch 1 hum isn't carrying or hurting anything. Without ch 0, 1 and 7: 91 to
+    93.
+  - Train on one posture, test on the other: table to forward 89 to 97, forward to table 97 to 99.5; band
+    sessions table to forward 82 to 99.5. Same posture effect as the band, not worse; train on both.
+  - Leave one round out: 98.6 to 99.9 on every round, no bad round.
+  - Rules mode replay (`rules_replay.py`'s replay, sign network trained on 14 band sessions, calibrated on round
+    1, threshold 0.7, smoothing 0.05 s): right picks 100 % on both TPU sessions (91.7 to 100 on the 4 band test
+    sessions in the same run), false events per minute relaxed 1.67 and 0.34 (band 0 to 2.0), holding 1.0 and
+    0.34 (band 0 to 1.67).
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 
