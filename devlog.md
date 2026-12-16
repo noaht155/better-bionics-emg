@@ -3144,6 +3144,15 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   4 to 5 % (socket 0.3 to 1.4), no sign read as another more than 1 %.
 - So the new mounts match the band and the socket, and the band sessions stay usable with the app's normal
   calibration. Uncalibrated is near chance as with the socket: always calibrate.
+- Second session after taking the band off and on (2026-12-16_155500, 2 bad cues). Same rest noise, signs rise
+  a little more (thumb out 10.5 times rest on the best channel, 8.5 before). Hum lower at the start but the same
+  channels (ch 1 85 to 121 uV, ch 3 and 7 about 50), so it follows the channel across the refit. The 16 filtered
+  samples over 1000 uV on ch 1 are all in wrist extension cues, where ch 1 rises 18 times: muscle, not artifact.
+- Tested on its rounds 3 on (local script, 2 seeds for the networks), balanced %: LDA trained on the first session
+  only, no calibration, 98.2; its own rounds 0 to 2 99.2; both 98.8. Network on the first session only,
+  uncalibrated 98.3 to 98.6, calibrated 99.2 to 99.5; band network calibrated 99.0; band plus first session
+  calibrated 98.8 to 99.0. Wrist bends read as a sign 0 to 0.3 % (4 to 5 % on the first session's own test).
+  A model from one fitting carries over to the next even without calibration, which the band never did.
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 
@@ -3227,7 +3236,7 @@ Now: band
 - Hum since the new shell: ch 3 and 5 stay highest. Wiggle their wires at the hub while logging hum, resolder and
   strain relieve what jumps, then recalibrate (today's calibration was recorded in the noise).
 - TPU mounts (2026-12-16): ch 1 hum 145 uV at rest, unconfirmed (the hum reading has misled before). Wrist bends read as a sign 4 to 5 %,
-  watch for false picks on wrist moves in Control. Needs a second session after taking it off and on.
+  watch for false picks on wrist moves in Control (0 to 0.3 % on the second session).
 
 Now: haptics
 - Motors: firmware 0.2.1 is flashed and channels 0 and 1 follow the duty. When the ULN2003, MOSFETs or LEDs go
