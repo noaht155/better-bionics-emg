@@ -3180,6 +3180,11 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
 - Patient fit in the slicer takes the general stations CSV: same station percentages, and the scan is rolled to line
   up with the general shell like Adapt does. On the aligned `smoothed.stl`, turned 0, 70 and 180 degrees, the sizes
   come out the same within 0.1 mm, smallest gap 4.0 mm for 3.5 mm asked plus 0.5 mm loft margin.
+- The scan sets the length as well (Noah: patient first). The fit always uses the second CSV's heights, and added
+  height does nothing at full influence. Locked stations keep their size but move with the length.
+- The loft has a Sculpting dropdown (Noah): Manual is the table as before, Automated is the patient fit. In
+  Automated each station can be adjusted per side (+ relieves, - tightens) for pressure points: half the amount goes
+  into the axis, half moves the centre, so the opposite side stays put at that station.
 - The roll search can't tell half a turn apart on that scan (0.08 mm per station on average), and logs a
   warning. Patient fit then keeps the scan's own side. Adapt keeps its old choice, because the side changes its
   sizes by up to 4.5 mm at the end stations.

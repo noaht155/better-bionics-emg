@@ -49,8 +49,8 @@ Two modes, selectable in the GUI:
 
    Patient fit (superellipse mode) can take the general stations CSV too: it
    uses the same percentages and roll search, but fits centre, tilt and
-   exponent to the new scan as well. Its <name>_stations.csv goes into the
-   Onshape feature's "Fit to a second CSV", the general CSV stays in the table.
+   exponent to the new scan as well, at the scan's own length. Its <name>_stations.csv goes into the
+   Onshape feature's automated sculpting mode, the general CSV stays in the table.
 
 Optional auto-align (all modes): with "Auto-align scan" on, the scan is
 rotated before slicing so that
@@ -1101,6 +1101,9 @@ def fit_patient_scan(mesh_path, station_percentages, axis="z", clearance_mm=0.0,
                                    for lo, hi in envelope_windows(at, bmin + 0.5, bmax - 0.5)], clearance_mm, log,
                          keep_side=True)
         roll = np.radians(round(np.degrees(roll), 2))  # as written to the offsets CSV
+    # The loft takes its heights from this file, so they start at the scan's end
+    # wherever the scan sits in its own file.
+    z0 = bmin if general else 0.0
     turn = np.array([[np.cos(roll), np.sin(roll)], [-np.sin(roll), np.cos(roll)]])
 
     header = ("station_pct", "z_mm", "center_x_mm", "center_y_mm",
@@ -1126,7 +1129,7 @@ def fit_patient_scan(mesh_path, station_percentages, axis="z", clearance_mm=0.0,
             continue
         fit = fit_superellipse((loops[0] - centre(fit_pos)) @ turn, previous_theta=previous_theta)
         previous_theta = fit["_theta_rad"]
-        rows.append((pct, round(float(pos), 4), fit["cx"], fit["cy"], fit["a"], fit["b"],
+        rows.append((pct, round(float(pos - z0), 4), fit["cx"], fit["cy"], fit["a"], fit["b"],
                      fit["theta_deg"], fit["n"], fit["rmse_mm"]))
         fits.append(fit)
         positions.append(pos)
@@ -1221,7 +1224,7 @@ def fit_patient_scan(mesh_path, station_percentages, axis="z", clearance_mm=0.0,
     offs = [("station_index", "z_mm", "major_offset_mm", "minor_offset_mm", "worst_gap_before_mm",
              "scan_position_mm", "roll_deg", "envelope_from_mm", "envelope_to_mm")]
     for k, pos in enumerate(positions):
-        offs.append((k, round(float(pos), 4), round(float(da[k]), 4), round(float(db[k]), 4),
+        offs.append((k, round(float(pos - z0), 4), round(float(da[k]), 4), round(float(db[k]), 4),
                      round(gaps_before[k], 4), round(float(pos), 3), round(float(np.degrees(roll)), 2),
                      round(float(max(pos - 2, positions[0])), 3), round(float(min(pos + 2, positions[-1])), 3)))
         state = "clips the scan by" if gaps_before[k] < 0 else "clears the scan by"
@@ -1509,7 +1512,8 @@ class SlicerGUI:
         ttk.Label(
             self.superellipse_frame,
             text="Patient fit only, optional: lines the scan up with the general shell and uses\n"
-                 "its station positions instead of the ones above.",
+                 "its station positions instead of the ones above. The scan sets the length,\n"
+                 "added height isn't used.",
             foreground="gray",
         ).grid(row=9, column=0, columnspan=3, sticky="w")
 
@@ -1768,13 +1772,12 @@ class SlicerGUI:
                     stem = out_path[:-4] if out_path.lower().endswith(".csv") else out_path
                     write_csv(offs, stem + "_clearance.csv")
                     write_csv(bake_offsets(rows, offs), stem + "_stations.csv")
-                    scan_to_loft_frame(stl_path, general_csv or rows, offs, added_height_mm=loft_added_height,
+                    scan_to_loft_frame(stl_path, rows, offs, added_height_mm=0.0 if general_csv else loft_added_height,
                                        axis=axis, out_path=stem + "_in_loft_frame.stl")
                     if general_csv:
-                        self.log(f"Wrote {stem}_stations.csv (clearance already added: pick it under 'Fit to a second "
-                                 f"CSV' in the loft, with the general CSV left in the table) and {stem}_in_loft_frame.stl "
-                                 "(scan at the general shell's heights plus added height, so it only lines up with "
-                                 "'Use the fit CSV's heights' off).")
+                        self.log(f"Wrote {stem}_stations.csv (clearance already added: pick it in the loft with "
+                                 f"Sculpting set to Automated, with the general CSV left in the table) and {stem}_in_loft_frame.stl "
+                                 "(scan lined up with the shell). The length comes from the scan, added height isn't used.")
                     else:
                         self.log(f"Wrote {stem}_stations.csv (clearance already added: load this into the loft "
                                  f"and re-import), {stem}_clearance.csv (offsets only, for the toggle with {out_path}) "

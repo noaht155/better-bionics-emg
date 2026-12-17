@@ -38,14 +38,27 @@ import(path : "onshape/std/common.fs", version : "3070.0");
 // written by the Python fitter -- used directly, not divided by 2.
 // station_pct and rmse_mm are not imported.
 //
-// Fit CSV: with "Fit to a second CSV" on, the shape comes from a second file
-// in the same format while the table keeps the first file's values. The
+// Sculpting mode: Manual lofts the table as it is. Automated takes the shape
+// and length from a second CSV in the same format (the slicer's patient fit)
+// while the table keeps the first file's values. The
 // station count, order and curve ids still come from the table, so features
 // further down the tree keep their references. Stations are matched by their
 // position between the first and last station, so the second file can have a
 // different number of rows. Fit influence 1 = second file only, 0 = table
-// only. A row with "Lock" checked keeps its own size, centre, tilt and
-// exponent. Per-station offsets are added on top of the fit.
+// only. The length comes from the second file too, so added height does
+// nothing at influence 1. A row with "Lock" checked keeps its own size, centre,
+// tilt and exponent, but its height still follows the fit. "Adjust this
+// station" moves one side at a time on top of the fit, for pressure points;
+// the manual per-station offsets are left out. Per-station offsets are added on top of the fit.
+
+// MANUAL first, so features made before this option keep working as they did.
+export enum SculptingMode
+{
+    annotation { "Name" : "Manual" }
+    MANUAL,
+    annotation { "Name" : "Automated (fit to patient)" }
+    AUTOMATED
+}
 
 // SURFACE_ONLY listed first so it is the default selection.
 export enum LoftOutputType
@@ -280,6 +293,11 @@ export function updateLoftStations(context is Context, id is Id, oldDefinition i
                     "makeAxisEnds"     : prev.makeAxisEnds == true,   // new rows default off
                     "useLocalOffset"   : prevUseLocal,
                     "localMajorOffset" : (prev.localMajorOffset != undefined) ? prev.localMajorOffset : 0 * millimeter,
+                    "reliefMajorPos"  : (prev.reliefMajorPos != undefined) ? prev.reliefMajorPos : 0 * millimeter,
+                    "reliefMajorNeg"  : (prev.reliefMajorNeg != undefined) ? prev.reliefMajorNeg : 0 * millimeter,
+                    "reliefMinorPos"  : (prev.reliefMinorPos != undefined) ? prev.reliefMinorPos : 0 * millimeter,
+                    "reliefMinorNeg"  : (prev.reliefMinorNeg != undefined) ? prev.reliefMinorNeg : 0 * millimeter,
+                    "adjustFit"        : prev.adjustFit == true,
                     "localMinorOffset" : (prev.localMinorOffset != undefined) ? prev.localMinorOffset : 0 * millimeter,
                     "stationZ"  : row[1] * millimeter,
                     "centerX"   : row[2] * millimeter,
@@ -332,12 +350,12 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
         annotation { "Name" : "Minor axis offset (applied to CSV; overwrites table)", "Default" : 0 }
         isLength(definition.minorOffset, LENGTH_BOUNDS);
 
-        annotation { "Name" : "Fit to a second CSV (table stays as is)", "Default" : false }
-        definition.useFit is boolean;
+        annotation { "Name" : "Sculpting" }
+        definition.sculpting is SculptingMode;
 
-        if (definition.useFit)
+        if (definition.sculpting == SculptingMode.AUTOMATED)
         {
-            annotation { "Name" : "Fit station data (CSV)" }
+            annotation { "Name" : "Patient fit stations (CSV)" }
             definition.fitTable is TableData;
 
             annotation { "Name" : "Fit influence (0 = table, 1 = fit CSV)" }
@@ -345,9 +363,6 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
 
             annotation { "Name" : "Fit offset (added to both semi-axes of the fit)" }
             isLength(definition.fitOffset, ZERO_DEFAULT_LENGTH_BOUNDS);
-
-            annotation { "Name" : "Use the fit CSV's heights (replaces added height)", "Default" : false }
-            definition.fitHeights is boolean;
         }
 
         annotation { "Name" : "Expected spacing (for validation only)" }
@@ -405,16 +420,39 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
             annotation { "Name" : "Exponent n (2 = ellipse)" }
             isReal(station.exponent, POSITIVE_REAL_BOUNDS);
 
-            annotation { "Name" : "Per-station offset (sculpting)", "Default" : false }
-            station.useLocalOffset is boolean;
-
-            if (station.useLocalOffset)
+            if (definition.sculpting == SculptingMode.AUTOMATED)
             {
-                annotation { "Name" : "Station major offset" }
-                isLength(station.localMajorOffset, ZERO_DEFAULT_LENGTH_BOUNDS);
+                annotation { "Name" : "Adjust this station (+ relieves, - tightens)", "Default" : false }
+                station.adjustFit is boolean;
 
-                annotation { "Name" : "Station minor offset" }
-                isLength(station.localMinorOffset, ZERO_DEFAULT_LENGTH_BOUNDS);
+                if (station.adjustFit)
+                {
+                    annotation { "Name" : "Major axis, + end (near +X)" }
+                    isLength(station.reliefMajorPos, ZERO_DEFAULT_LENGTH_BOUNDS);
+
+                    annotation { "Name" : "Major axis, - end (near -X)" }
+                    isLength(station.reliefMajorNeg, ZERO_DEFAULT_LENGTH_BOUNDS);
+
+                    annotation { "Name" : "Minor axis, + end (near +Y)" }
+                    isLength(station.reliefMinorPos, ZERO_DEFAULT_LENGTH_BOUNDS);
+
+                    annotation { "Name" : "Minor axis, - end (near -Y)" }
+                    isLength(station.reliefMinorNeg, ZERO_DEFAULT_LENGTH_BOUNDS);
+                }
+            }
+            else
+            {
+                annotation { "Name" : "Per-station offset (sculpting)", "Default" : false }
+                station.useLocalOffset is boolean;
+
+                if (station.useLocalOffset)
+                {
+                    annotation { "Name" : "Station major offset" }
+                    isLength(station.localMajorOffset, ZERO_DEFAULT_LENGTH_BOUNDS);
+
+                    annotation { "Name" : "Station minor offset" }
+                    isLength(station.localMinorOffset, ZERO_DEFAULT_LENGTH_BOUNDS);
+                }
             }
         }
 
@@ -457,7 +495,7 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
         const globalMajor = legacyOffsets ? definition.majorOffset : 0 * millimeter;
         const globalMinor = legacyOffsets ? definition.minorOffset : 0 * millimeter;
 
-        const useFit = definition.useFit == true;
+        const useFit = definition.sculpting == SculptingMode.AUTOMATED;
         var fitRows = useFit ? readFitRows(definition.fitTable) : [];
         const tableLength = (stationCount > 1) ? stationZs[stationCount - 1] - stationZs[0] : 0 * millimeter;
         if (useFit && tableLength <= 0 * millimeter)
@@ -496,10 +534,7 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
             {
                 const w = definition.fitInfluence;
                 const fit = fitAt(fitRows, (stationZ - stationZs[0]) / tableLength);
-                if (definition.fitHeights)
-                {
-                    finalZ = mix(finalZ, fit.z, w);
-                }
+                finalZ = mix(finalZ, fit.z, w);
                 if (station.locked != true)
                 {
                     cx = mix(cx, fit.cx, w);
@@ -509,12 +544,22 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
                     tilt = mix(tilt, fit.tilt, w);
                     n = mix(n, fit.n, w);
                 }
+                if (station.adjustFit == true)
+                {
+                    // One side out by d: half goes into the axis, half moves the centre.
+                    const majorShift = (station.reliefMajorPos - station.reliefMajorNeg) / 2;
+                    const minorShift = (station.reliefMinorPos - station.reliefMinorNeg) / 2;
+                    baseMajor += (station.reliefMajorPos + station.reliefMajorNeg) / 2;
+                    baseMinor += (station.reliefMinorPos + station.reliefMinorNeg) / 2;
+                    cx += majorShift * cos(tilt) - minorShift * sin(tilt);
+                    cy += majorShift * sin(tilt) + minorShift * cos(tilt);
+                }
             }
 
             // Table values already include the global offsets (applied on
             // import). Per-station sculpting offsets are added here, at regen,
             // so they stay visible as separate numbers in the dialog.
-            const useLocal = station.useLocalOffset == true;
+            const useLocal = !useFit && station.useLocalOffset == true;
             const localMajor = (useLocal && station.localMajorOffset != undefined) ? station.localMajorOffset : 0 * millimeter;
             const localMinor = (useLocal && station.localMinorOffset != undefined) ? station.localMinorOffset : 0 * millimeter;
 
