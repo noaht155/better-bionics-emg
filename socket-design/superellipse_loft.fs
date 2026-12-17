@@ -154,7 +154,7 @@ function readFitRows(table) returns array
         {
             throw regenError("The fit CSV's heights have to increase from row to row.", ["fitTable"]);
         }
-        fit = append(fit, {
+        var next = {
             "z"    : z,
             "cx"   : row[2] * millimeter,
             "cy"   : row[3] * millimeter,
@@ -162,7 +162,12 @@ function readFitRows(table) returns array
             "b"    : row[5] * millimeter,
             "tilt" : row[6] * degree,
             "n"    : row[7]
-        });
+        };
+        if (size(fit) > 0)
+        {
+            next = alignToTilt(next, fit[size(fit) - 1].tilt);
+        }
+        fit = append(fit, next);
     }
     if (size(fit) < 2)
     {
@@ -172,7 +177,7 @@ function readFitRows(table) returns array
 }
 
 // The same superellipse can be written with its tilt 180 degrees off, or 90
-// degrees off with the axes swapped. Take the version nearest the table's
+// degrees off with the axes swapped. Returns the version nearest the given
 // tilt, otherwise the curve's start point jumps and twists the loft.
 function alignToTilt(row is map, tilt is ValueWithUnits) returns map
 {
@@ -188,7 +193,7 @@ function alignToTilt(row is map, tilt is ValueWithUnits) returns map
 }
 
 // along: 0 at the first station, 1 at the last
-function fitAt(fit is array, along is number, tilt is ValueWithUnits) returns map
+function fitAt(fit is array, along is number) returns map
 {
     const last = size(fit) - 1;
     const z = mix(fit[0].z, fit[last].z, min(max(along, 0), 1));
@@ -197,8 +202,8 @@ function fitAt(fit is array, along is number, tilt is ValueWithUnits) returns ma
     {
         k += 1;
     }
-    const lower = alignToTilt(fit[k], tilt);
-    const upper = alignToTilt(fit[k + 1], tilt);
+    const lower = fit[k];
+    const upper = fit[k + 1];
     const w = (z - lower.z) / (upper.z - lower.z);
     return {
         "z"    : z,
@@ -453,11 +458,26 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
         const globalMinor = legacyOffsets ? definition.minorOffset : 0 * millimeter;
 
         const useFit = definition.useFit == true;
-        const fitRows = useFit ? readFitRows(definition.fitTable) : [];
+        var fitRows = useFit ? readFitRows(definition.fitTable) : [];
         const tableLength = (stationCount > 1) ? stationZs[stationCount - 1] - stationZs[0] : 0 * millimeter;
         if (useFit && tableLength <= 0 * millimeter)
         {
             throw regenError("The fit needs at least two stations in the table, lowest first.", ["stations"]);
+        }
+        if (useFit)
+        {
+            // Turn the whole fit by quarter turns to the table's tilts. Station
+            // by station would let neighbours swap axes and twist the loft.
+            var tiltOff = 0 * degree;
+            for (var i = 0; i < stationCount; i += 1)
+            {
+                const along = (stationZs[i] - stationZs[0]) / tableLength;
+                tiltOff += (definition.stations[i].tilt - fitAt(fitRows, along).tilt) / stationCount;
+            }
+            for (var i = 0; i < size(fitRows); i += 1)
+            {
+                fitRows[i] = alignToTilt(fitRows[i], fitRows[i].tilt + tiltOff);
+            }
         }
 
         for (var i = 0; i < stationCount; i += 1)
@@ -475,7 +495,7 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
             if (useFit)
             {
                 const w = definition.fitInfluence;
-                const fit = fitAt(fitRows, (stationZ - stationZs[0]) / tableLength, tilt);
+                const fit = fitAt(fitRows, (stationZ - stationZs[0]) / tableLength);
                 if (definition.fitHeights)
                 {
                     finalZ = mix(finalZ, fit.z, w);
