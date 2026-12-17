@@ -3192,6 +3192,10 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   extra curves with their own ids and deletes them after, the table's stations stay as they are. Median gap at
   2 mm: 7.4 mm with none, 4.2 with 1, 4.0 with 2 or 3. Not yet checked in Onshape that the lofted face keeps its
   references.
+- Patient fit picks the number of extra sections itself (auto, the default): adds one at a time where there's the
+  most spare room, up to 10, then keeps the fewest within 0.25 mm of the best average gap. At 2 mm clearance,
+  Chloe's scan (`smoothed.stl`): 8 stations at 4.73 mm, the same as 11 evenly placed (4.70), 16 only gets 4.59.
+  `forearm-optmized.stl`: 10 stations at 4.37 mm, best 4.24. The extra ones go near the ends on both.
 - The roll search can't tell half a turn apart on that scan (0.08 mm per station on average), and logs a
   warning. Patient fit then keeps the scan's own side. Adapt keeps its old choice, because the side changes its
   sizes by up to 4.5 mm at the end stations.

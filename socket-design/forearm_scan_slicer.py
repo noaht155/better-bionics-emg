@@ -1034,13 +1034,17 @@ def _interp_station(params, positions, z):
     return q
 
 
-def _min_gap(pts, q):
+def _gaps(pts, q):
     th = np.radians(q["t"])
     d = pts - [q["cx"], q["cy"]]
     x = d[:, 0] * np.cos(th) + d[:, 1] * np.sin(th)
     y = -d[:, 0] * np.sin(th) + d[:, 1] * np.cos(th)
     r = np.maximum(np.hypot(x, y), 1e-9)
-    return float(np.min(r / _superellipse_level(x, y, q["a"], q["b"], q["n"]) ** (1.0 / q["n"]) - r))
+    return r / _superellipse_level(x, y, q["a"], q["b"], q["n"]) ** (1.0 / q["n"]) - r
+
+
+def _min_gap(pts, q):
+    return float(np.min(_gaps(pts, q)))
 
 
 def _growth_needed(pts, q, clearance):
@@ -1066,7 +1070,7 @@ def _growth_needed(pts, q, clearance):
 
 def fit_patient_scan(mesh_path, station_percentages, axis="z", clearance_mm=0.0, mode="equal",
                      allow_shrink=True, progress_callback=None, loft_margin_mm=0.5, general_csv=None,
-                     extra_sections=1):
+                     extra_sections=1, roll_deg=None):
     """Superellipse fit for one patient's scan, built to follow the limb:
       - slices are placed on one smooth centreline (no slice-to-slice jitter),
       - a station that lands on a slanted end cut (two lobes / notched outline)
@@ -1080,7 +1084,8 @@ def fit_patient_scan(mesh_path, station_percentages, axis="z", clearance_mm=0.0,
     from it, the scan is rolled to line up with it, and the tilts are written
     the way nearest the general ones, like the Onshape feature reads them.
     extra_sections more stations go in each gap between the general ones, which
-    lets the fit follow the arm much closer than the general stations alone.
+    lets the fit follow the arm much closer than the general stations alone. A
+    list puts them at those percentages instead. roll_deg skips the roll search.
     Returns (stations_rows, offset_rows) in the adapt layout.
     """
     log = progress_callback or (lambda m: None)
@@ -1098,14 +1103,19 @@ def fit_patient_scan(mesh_path, station_percentages, axis="z", clearance_mm=0.0,
         if not all("station_pct" in st for st in general):
             raise ValueError("The general stations CSV has no station_pct column.")
         general_pct = [st["station_pct"] for st in general]
-        every = extra_sections + 1
-        station_percentages = [round(p0 + (p1 - p0) * j / every, 4) for p0, p1 in zip(general_pct, general_pct[1:])
-                               for j in range(every)] + general_pct[-1:]
+        if isinstance(extra_sections, int):
+            every = extra_sections + 1
+            extra_sections = [round(p0 + (p1 - p0) * j / every, 4) for p0, p1 in zip(general_pct, general_pct[1:])
+                              for j in range(1, every)]
+        station_percentages = sorted(general_pct + list(extra_sections))
         log("Station positions from the general CSV: " + ", ".join(f"{p:g}" for p in station_percentages) + "%")
         at = [min(max(bmin + p / 100.0 * length, bmin + 0.5), bmax - 0.5) for p in general_pct]
-        roll = find_roll(general, [envelope_points(mesh, axis_idx, lo, hi, centre=centre)[0]
-                                   for lo, hi in envelope_windows(at, bmin + 0.5, bmax - 0.5)], clearance_mm, log,
-                         keep_side=True)
+        if roll_deg is None:
+            roll = find_roll(general, [envelope_points(mesh, axis_idx, lo, hi, centre=centre)[0]
+                                       for lo, hi in envelope_windows(at, bmin + 0.5, bmax - 0.5)], clearance_mm, log,
+                             keep_side=True)
+        else:
+            roll = np.radians(roll_deg)
         roll = np.radians(round(np.degrees(roll), 2))  # as written to the offsets CSV
     # The loft takes its heights from this file, so they start at the scan's end
     # wherever the scan sits in its own file.
@@ -1157,7 +1167,7 @@ def fit_patient_scan(mesh_path, station_percentages, axis="z", clearance_mm=0.0,
         # general tilts. One by one to the general tilts can twist the loft.
         for i in range(1, len(fits)):
             fits[i]["a"], fits[i]["b"], tilts[i] = _align_axes(fits[i]["a"], fits[i]["b"], tilts[i], tilts[i - 1])
-        off = float(np.mean([st["tilt_deg"] - t for st, t in zip(general, tilts[::every])]))
+        off = float(np.mean([st["tilt_deg"] - tilts[station_percentages.index(st["station_pct"])] for st in general]))
         for i, f_ in enumerate(fits):
             f_["a"], f_["b"], tilts[i] = _align_axes(f_["a"], f_["b"], tilts[i], tilts[i] + off)
             rows[i + 1] = rows[i + 1][:4] + (f_["a"], f_["b"]) + rows[i + 1][6:]
@@ -1236,6 +1246,58 @@ def fit_patient_scan(mesh_path, station_percentages, axis="z", clearance_mm=0.0,
         state = "clips the scan by" if gaps_before[k] < 0 else "clears the scan by"
         log(f"    station {k + 1}: fit {state} {abs(gaps_before[k]):.2f}mm -> "
             f"offset major {da[k]:+.2f}mm, minor {db[k]:+.2f}mm")
+    return rows, offs
+
+
+def fit_patient_scan_auto(mesh_path, general_csv, axis="z", clearance_mm=0.0, mode="equal", allow_shrink=True,
+                          progress_callback=None, max_extra=10, tolerance_mm=0.25, min_spacing_mm=8.0):
+    """Patient fit with as few extra sections as it needs. Adds one at a time
+    halfway along the stretch with the most spare room, up to max_extra, then
+    keeps the fewest whose average gap is within tolerance_mm of the best.
+    (One more section doesn't always help by itself, so it doesn't stop at the
+    first one that doesn't.)"""
+    log = progress_callback or (lambda m: None)
+    mesh = load_mesh(mesh_path)
+    axis_idx, bmin, bmax = get_axis_bounds(mesh, axis)
+    length = bmax - bmin
+    centre = scan_centreline(mesh, axis_idx)
+    slices = None
+    extra, tries, roll_deg = [], [], None
+    while True:
+        rows, offs = fit_patient_scan(mesh_path, [], axis=axis, clearance_mm=clearance_mm, mode=mode,
+                                      allow_shrink=allow_shrink, general_csv=general_csv, extra_sections=extra,
+                                      roll_deg=roll_deg, progress_callback=None if tries else log)
+        table = np.array([r[1:8] for r in bake_offsets(rows, offs)[1:]], dtype=float)
+        z = table[:, 0]
+        if slices is None:
+            roll_deg = float(offs[1][6])
+            c, s_ = np.cos(np.radians(roll_deg)), np.sin(np.radians(roll_deg))
+            slices = []
+            for h in np.arange(z[0] + 1.0, z[-1], 2.0):
+                loops = section_world_loops(mesh, axis_idx, h + bmin)
+                if loops:
+                    pts = np.vstack([_densify_loop(lp) for lp in loops]) - centre(h + bmin)
+                    slices.append((h, pts @ np.array([[c, s_], [-s_, c]])))
+            heights = np.array([h for h, _ in slices])
+        shape = dict(zip(("cx", "cy", "a", "b", "t", "n"), table[:, 1:].T))
+        gap = np.array([np.mean(_gaps(pts, _interp_station(shape, z, h))) for h, pts in slices])
+        tries.append((float(gap.mean()), list(extra), rows, offs))
+        log(f"Auto: {len(z)} stations, average gap {gap.mean():.2f}mm")
+        if len(extra) >= max_extra:
+            break
+        # A section also has to stay clear of the 2% the loft reads as the same station.
+        room = max(min_spacing_mm, 0.03 * length)
+        spare = [(gap[(heights >= lo) & (heights < hi)] - clearance_mm).sum() if hi - lo >= 2 * room else -np.inf
+                 for lo, hi in zip(z, z[1:])]
+        k = int(np.argmax(spare))
+        if not np.isfinite(spare[k]):
+            break
+        pct = [r[0] for r in rows[1:]]
+        extra.append(round(0.5 * (pct[k] + pct[k + 1]), 4))
+    best = min(t_[0] for t_ in tries)
+    score, extra, rows, offs = next(t_ for t_ in tries if t_[0] <= best + tolerance_mm)
+    log(f"Auto: kept {len(rows) - 1} stations, average gap {score:.2f}mm (best of all tried {best:.2f}mm). "
+        "Extra sections at " + (", ".join(f"{p:g}%" for p in sorted(extra)) or "none") + ".")
     return rows, offs
 
 
@@ -1391,7 +1453,7 @@ class SlicerGUI:
         self.allow_shrink = tk.BooleanVar(value=True)
         self.patient_fit = tk.BooleanVar(value=False)
         self.patient_general_csv = tk.StringVar()
-        self.patient_extra = tk.StringVar(value="1")
+        self.patient_extra = tk.StringVar(value="auto")
         self.loft_added_height = tk.StringVar(value="0")
 
         # Adapt mode options
@@ -1527,7 +1589,7 @@ class SlicerGUI:
         ttk.Entry(self.superellipse_frame, textvariable=self.patient_extra, width=10).grid(
             row=10, column=1, sticky="w")
         ttk.Label(
-            self.superellipse_frame, text="With the general CSV. More follows the arm closer.", foreground="gray",
+            self.superellipse_frame, text="With the general CSV. auto = as few as it needs, or 0 to 5.", foreground="gray",
         ).grid(row=10, column=2, sticky="w", padx=(6, 0))
 
         # --- Adapt mode fields ---
@@ -1691,13 +1753,14 @@ class SlicerGUI:
             patient = self.patient_fit.get()
             general_csv = self.patient_general_csv.get().strip() if patient else ""
             extra_sections = 0
-            if general_csv:
+            auto_sections = bool(general_csv) and self.patient_extra.get().strip().lower() == "auto"
+            if general_csv and not auto_sections:
                 try:
                     extra_sections = int(self.patient_extra.get())
                 except ValueError:
                     extra_sections = -1
                 if not 0 <= extra_sections <= 5:
-                    messagebox.showerror("Error", "Extra sections per gap must be a whole number from 0 to 5.")
+                    messagebox.showerror("Error", "Extra sections per gap must be auto or a whole number from 0 to 5.")
                     return
             if patient:
                 try:
@@ -1785,12 +1848,19 @@ class SlicerGUI:
                 elif patient:
                     if not general_csv:
                         self.log(f"Patient fit, station positions: {station_percentages}%")
-                    rows, offs = fit_patient_scan(
-                        stl_path, station_percentages, axis=axis,
-                        clearance_mm=clearance["clearance_mm"], mode=clearance["mode"],
-                        allow_shrink=clearance["allow_shrink"], progress_callback=self.log,
-                        general_csv=general_csv or None, extra_sections=extra_sections,
-                    )
+                    if auto_sections:
+                        rows, offs = fit_patient_scan_auto(
+                            stl_path, general_csv, axis=axis,
+                            clearance_mm=clearance["clearance_mm"], mode=clearance["mode"],
+                            allow_shrink=clearance["allow_shrink"], progress_callback=self.log,
+                        )
+                    else:
+                        rows, offs = fit_patient_scan(
+                            stl_path, station_percentages, axis=axis,
+                            clearance_mm=clearance["clearance_mm"], mode=clearance["mode"],
+                            allow_shrink=clearance["allow_shrink"], progress_callback=self.log,
+                            general_csv=general_csv or None, extra_sections=extra_sections,
+                        )
                     stem = out_path[:-4] if out_path.lower().endswith(".csv") else out_path
                     write_csv(offs, stem + "_clearance.csv")
                     write_csv(bake_offsets(rows, offs), stem + "_stations.csv")
