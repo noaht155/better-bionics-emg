@@ -3229,6 +3229,11 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   a wrong-side pick. Not run in Onshape yet.
 - Room for mounts: round the inside Chloe's 2 mm shell is 178, 158 and 142 mm at 38, 56 and 74 mm up, the general shell
   268, 257 and 241 at the same share of the length.
+- Liner in two pieces (Noah): the mount windows leave only thin strips in the middle, so a bottom ring and a top cup,
+  very soft TPU or silicone, each locked on its own. `socket-design/liner_split.fs` cuts out the middle between two
+  planes, rounds the arm-side edges and adds a push-through mushroom plug with a hole in the shell at every picked
+  point. The shell wall is about 2 mm, too thin for a groove or for flush heads, so the heads stick out 2.7 mm.
+  Defaults: 5 mm stem, 8.5 mm head, 5.3 mm hole. Not run in Onshape yet.
 - The roll search can't tell half a turn apart on that scan (0.08 mm per station on average), and logs a
   warning. Patient fit then keeps the scan's own side. Adapt keeps its old choice, because the side changes its
   sizes by up to 4.5 mm at the end stations.
