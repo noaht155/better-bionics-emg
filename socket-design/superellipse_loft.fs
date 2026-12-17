@@ -1,0 +1,595 @@
+FeatureScript 3070;
+import(path : "onshape/std/common.fs", version : "3070.0");
+
+// Loft from superellipse stations (editable)
+//
+// The imported CSV rows land in a mutable, per-station array in the
+// feature dialog. The major/minor axis offsets are applied AT IMPORT TIME,
+// so every value shown in the station table is final (CSV + offset), and
+// the loft uses the table values exactly as written -- no offset is added
+// again at regen.
+//
+// The table is (re)built from CSV + offsets when:
+//   - the feature is first created,
+//   - "Re-import stations from CSV" is checked, or
+//   - the major or minor axis offset is changed.
+// Any of those overwrite every UNLOCKED row. Rows with "Lock" checked are
+// kept exactly as they are (matched by row position), so a fixed
+// quick-disconnect size on the top station survives offset tweaks and
+// re-imports. Unlocked hand edits persist until the next rebuild.
+//
+// Centroid points: with "Create station centroid points" on, a point body is
+// made at the centre of each station that has "Centroid point" checked. A
+// superellipse is symmetric about its centre, so the centroid is just
+// (Center X, Center Y) at the station's final height (including any added
+// height). Axis lengths, tilt and offsets don't move it. Other sketches can
+// pick these points up with Use / project.
+//
+// Axis end points: with "Create axis end points" on, four point bodies are
+// made on each station that has "Axis end points" checked -- one at each end
+// of the major axis and one at each end of the minor axis. They sit exactly
+// on the profile (the superellipse passes through (+/-a, 0) and (0, +/-b) for
+// any exponent n), rotated by the station tilt and including global and
+// per-station offsets, at the station's final height.
+//
+// CSV columns (unchanged): station_pct, z_mm, center_x_mm, center_y_mm,
+// major_axis_mm, minor_axis_mm, tilt_deg, exponent_n, rmse_mm.
+// major_axis_mm / minor_axis_mm are SEMI-axis (half-length) values as
+// written by the Python fitter -- used directly, not divided by 2.
+// station_pct and rmse_mm are not imported.
+//
+// Fit CSV: with "Fit to a second CSV" on, the shape comes from a second file
+// in the same format while the table keeps the first file's values. The
+// station count, order and curve ids still come from the table, so features
+// further down the tree keep their references. Stations are matched by their
+// position between the first and last station, so the second file can have a
+// different number of rows. Fit influence 1 = second file only, 0 = table
+// only. A row with "Lock" checked keeps its own size, centre, tilt and
+// exponent. Per-station offsets are added on top of the fit.
+
+// SURFACE_ONLY listed first so it is the default selection.
+export enum LoftOutputType
+{
+    annotation { "Name" : "Surface only" }
+    SURFACE_ONLY,
+    annotation { "Name" : "Solid" }
+    SOLID,
+    annotation { "Name" : "None (curves only)" }
+    NONE
+}
+
+const TILT_ANGLE_BOUNDS =
+{
+    (degree) : [-360, 0, 360],
+    (radian) : 0
+} as AngleBoundSpec;
+
+const FIT_INFLUENCE_BOUNDS =
+{
+    (unitless) : [0, 1, 1]
+} as RealBoundSpec;
+
+// ZERO_DEFAULT_LENGTH_BOUNDS (used for the per-station offsets) comes from
+// onshape/std/valueBounds.fs via common.fs -- don't redeclare it here.
+
+// ---- Self-contained math helpers ----
+
+function powReal(base is number, exponent is number) returns number
+{
+    if (base == 0)
+    {
+        return 0;
+    }
+
+    var intPart = floor(exponent);
+    var fracPart = exponent - intPart;
+
+    var result = 1.0;
+    var squaredBase = base;
+    var remainingInt = intPart;
+    while (remainingInt > 0)
+    {
+        const half = floor(remainingInt / 2);
+        if (remainingInt - half * 2 == 1)
+        {
+            result = result * squaredBase;
+        }
+        squaredBase = squaredBase * squaredBase;
+        remainingInt = half;
+    }
+
+    var root = base;
+    var remainingFrac = fracPart;
+    for (var i = 0; i < 40; i += 1)
+    {
+        root = sqrt(root);
+        remainingFrac = remainingFrac * 2;
+        if (remainingFrac >= 1)
+        {
+            result = result * root;
+            remainingFrac = remainingFrac - 1;
+        }
+    }
+
+    return result;
+}
+
+function signReal(value is number) returns number
+{
+    if (value > 0) { return 1; }
+    if (value < 0) { return -1; }
+    return 0;
+}
+
+// ---- Fit CSV helpers ----
+
+function mix(from, to, w is number)
+{
+    return from + (to - from) * w;
+}
+
+function readFitRows(table) returns array
+{
+    if (table == undefined || table.csvData == undefined || size(table.csvData) < 3)
+    {
+        throw regenError("Select a fit CSV with at least two stations.", ["fitTable"]);
+    }
+    const rows = table.csvData;
+    // The slicer's offsets CSV also has 9 columns, so check the header.
+    if (size(rows[0]) < 8 || !(rows[0][4] is string) || !match(rows[0][4], ".*major_axis_mm.*").hasMatch)
+    {
+        throw regenError("The fit CSV has to be a stations file (with a major_axis_mm column), not an offsets file.", ["fitTable"]);
+    }
+
+    var fit = [];
+    for (var i = 1; i < size(rows); i += 1)
+    {
+        const row = rows[i];
+        if (size(row) < 8 || !(row[1] is number))
+        {
+            continue;
+        }
+        const z = row[1] * millimeter;
+        if (size(fit) > 0 && z <= fit[size(fit) - 1].z)
+        {
+            throw regenError("The fit CSV's heights have to increase from row to row.", ["fitTable"]);
+        }
+        fit = append(fit, {
+            "z"    : z,
+            "cx"   : row[2] * millimeter,
+            "cy"   : row[3] * millimeter,
+            "a"    : row[4] * millimeter,
+            "b"    : row[5] * millimeter,
+            "tilt" : row[6] * degree,
+            "n"    : row[7]
+        });
+    }
+    if (size(fit) < 2)
+    {
+        throw regenError("The fit CSV needs at least two stations.", ["fitTable"]);
+    }
+    return fit;
+}
+
+// The same superellipse can be written with its tilt 180 degrees off, or 90
+// degrees off with the axes swapped. Take the version nearest the table's
+// tilt, otherwise the curve's start point jumps and twists the loft.
+function alignToTilt(row is map, tilt is ValueWithUnits) returns map
+{
+    const quarters = round((tilt - row.tilt) / (90 * degree));
+    var out = row;
+    out.tilt = row.tilt + quarters * 90 * degree;
+    if (quarters - 2 * floor(quarters / 2) == 1)
+    {
+        out.a = row.b;
+        out.b = row.a;
+    }
+    return out;
+}
+
+// along: 0 at the first station, 1 at the last
+function fitAt(fit is array, along is number, tilt is ValueWithUnits) returns map
+{
+    const last = size(fit) - 1;
+    const z = mix(fit[0].z, fit[last].z, min(max(along, 0), 1));
+    var k = 0;
+    while (k < last - 1 && z > fit[k + 1].z)
+    {
+        k += 1;
+    }
+    const lower = alignToTilt(fit[k], tilt);
+    const upper = alignToTilt(fit[k + 1], tilt);
+    const w = (z - lower.z) / (upper.z - lower.z);
+    return {
+        "z"    : z,
+        "cx"   : mix(lower.cx, upper.cx, w),
+        "cy"   : mix(lower.cy, upper.cy, w),
+        "a"    : mix(lower.a, upper.a, w),
+        "b"    : mix(lower.b, upper.b, w),
+        "tilt" : mix(lower.tilt, upper.tilt, w),
+        "n"    : mix(lower.n, upper.n, w)
+    };
+}
+
+// ---- Editing logic: builds the station table from CSV + offsets ----
+export function updateLoftStations(context is Context, id is Id, oldDefinition is map, definition is map, isCreating is boolean) returns map
+{
+    var shouldRebuild = isCreating;
+
+    if (!isCreating)
+    {
+        // One-time migration for instances made with the old script, where
+        // the table held raw CSV values and the global offset was added at
+        // regen. On the first dialog edit, bake that offset into the rows so
+        // the geometry stays identical under the new model. Until then, the
+        // regen code keeps using the old behaviour (see offsetsBakedIn below).
+        if (definition.offsetsBakedIn != true)
+        {
+            var migrated = [];
+            for (var s in definition.stations)
+            {
+                var m = s;
+                if (s.majorAxis != undefined) { m.majorAxis = s.majorAxis + oldDefinition.majorOffset; }
+                if (s.minorAxis != undefined) { m.minorAxis = s.minorAxis + oldDefinition.minorOffset; }
+                migrated = append(migrated, m);
+            }
+            definition.stations = migrated;
+            definition.offsetsBakedIn = true;
+        }
+
+        const triggeredReimport = definition.reimportFromCsv && !oldDefinition.reimportFromCsv;
+        const majorOffsetChanged = !tolerantEquals(definition.majorOffset, oldDefinition.majorOffset);
+        const minorOffsetChanged = !tolerantEquals(definition.minorOffset, oldDefinition.minorOffset);
+        shouldRebuild = triggeredReimport || majorOffsetChanged || minorOffsetChanged;
+    }
+
+    if (shouldRebuild)
+    {
+        const rows = definition.stationTable.csvData;
+        // Current table (including any lock just toggled) -- locked rows
+        // are carried over untouched, matched by row position.
+        const currentStations = (definition.stations == undefined) ? [] : definition.stations;
+        const csvStationCount = (rows == undefined) ? 0 : max(size(rows) - 1, 0);
+
+        var newStations = [];
+        if (rows != undefined)
+        {
+            for (var i = 1; i < size(rows); i += 1)
+            {
+                const stationIndex = i - 1;
+                if (stationIndex < size(currentStations) && currentStations[stationIndex].locked == true)
+                {
+                    newStations = append(newStations, currentStations[stationIndex]);
+                    continue;
+                }
+
+                // Per-station sculpting offsets and the point checkboxes are
+                // user choices, not CSV data, so they carry over on rebuild.
+                const prev = (stationIndex < size(currentStations)) ? currentStations[stationIndex] : {};
+                const prevUseLocal = prev.useLocalOffset == true;
+
+                const row = rows[i];
+                newStations = append(newStations, {
+                    "locked"           : false,
+                    "makeCentroid"     : prev.makeCentroid == true,   // new rows default off
+                    "makeAxisEnds"     : prev.makeAxisEnds == true,   // new rows default off
+                    "useLocalOffset"   : prevUseLocal,
+                    "localMajorOffset" : (prev.localMajorOffset != undefined) ? prev.localMajorOffset : 0 * millimeter,
+                    "localMinorOffset" : (prev.localMinorOffset != undefined) ? prev.localMinorOffset : 0 * millimeter,
+                    "stationZ"  : row[1] * millimeter,
+                    "centerX"   : row[2] * millimeter,
+                    "centerY"   : row[3] * millimeter,
+                    // Offsets baked in here -- the table shows final values.
+                    "majorAxis" : row[4] * millimeter + definition.majorOffset,
+                    "minorAxis" : row[5] * millimeter + definition.minorOffset,
+                    "tilt"      : row[6] * degree,
+                    "exponent"  : row[7]
+                });
+            }
+        }
+
+        // Keep any locked rows that sit past the end of the CSV (e.g. a
+        // station you added by hand) instead of silently dropping them.
+        for (var k = csvStationCount; k < size(currentStations); k += 1)
+        {
+            if (currentStations[k].locked == true)
+            {
+                newStations = append(newStations, currentStations[k]);
+            }
+        }
+
+        definition.stations = newStations;
+        definition.reimportFromCsv = false;
+        definition.offsetsBakedIn = true;
+    }
+
+    return definition;
+}
+
+annotation { "Feature Type Name" : "Loft from superellipse stations", "Editing Logic Function" : "updateLoftStations" }
+export const loftFromSuperellipseStations = defineFeature(function(context is Context, id is Id, definition is map)
+    precondition
+    {
+        annotation { "Name" : "Superellipse station data (CSV)" }
+        definition.stationTable is TableData;
+
+        annotation { "Name" : "Re-import stations from CSV (overwrites the table below)" }
+        definition.reimportFromCsv is boolean;
+
+        // Internal flag: false on instances created by the old script (global
+        // offset still added at regen), true once offsets live in the table.
+        annotation { "Name" : "Offsets baked into table (internal)", "UIHint" : UIHint.ALWAYS_HIDDEN, "Default" : false }
+        definition.offsetsBakedIn is boolean;
+
+        annotation { "Name" : "Major axis offset (applied to CSV; overwrites table)", "Default" : 0 }
+        isLength(definition.majorOffset, LENGTH_BOUNDS);
+
+        annotation { "Name" : "Minor axis offset (applied to CSV; overwrites table)", "Default" : 0 }
+        isLength(definition.minorOffset, LENGTH_BOUNDS);
+
+        annotation { "Name" : "Fit to a second CSV (table stays as is)", "Default" : false }
+        definition.useFit is boolean;
+
+        if (definition.useFit)
+        {
+            annotation { "Name" : "Fit station data (CSV)" }
+            definition.fitTable is TableData;
+
+            annotation { "Name" : "Fit influence (0 = table, 1 = fit CSV)" }
+            isReal(definition.fitInfluence, FIT_INFLUENCE_BOUNDS);
+
+            annotation { "Name" : "Fit offset (added to both semi-axes of the fit)" }
+            isLength(definition.fitOffset, ZERO_DEFAULT_LENGTH_BOUNDS);
+
+            annotation { "Name" : "Use the fit CSV's heights (replaces added height)", "Default" : false }
+            definition.fitHeights is boolean;
+        }
+
+        annotation { "Name" : "Expected spacing (for validation only)" }
+        isLength(definition.spacing, LENGTH_BOUNDS);
+
+        annotation { "Name" : "Added height (distributed evenly across stations)", "Default" : 0 }
+        isLength(definition.addedHeight, LENGTH_BOUNDS);
+
+        annotation { "Name" : "Points per quadrant (curve smoothness)" }
+        isInteger(definition.pointsPerQuadrant, POSITIVE_COUNT_BOUNDS);
+
+        annotation { "Name" : "Create station centroid points", "Default" : false }
+        definition.makeCentroids is boolean;
+
+        annotation { "Name" : "Create axis end points (4 per station)", "Default" : false }
+        definition.makeAxisPoints is boolean;
+
+        annotation { "Name" : "Stations", "Item name" : "Station" }
+        definition.stations is array;
+        for (var station in definition.stations)
+        {
+            annotation { "Name" : "Lock (keep these values on offset change / re-import)", "Default" : false }
+            station.locked is boolean;
+
+            if (definition.makeCentroids)
+            {
+                annotation { "Name" : "Centroid point", "Default" : false }
+                station.makeCentroid is boolean;
+            }
+
+            if (definition.makeAxisPoints)
+            {
+                annotation { "Name" : "Axis end points", "Default" : false }
+                station.makeAxisEnds is boolean;
+            }
+
+            annotation { "Name" : "Station height (Z)" }
+            isLength(station.stationZ, LENGTH_BOUNDS);
+
+            annotation { "Name" : "Center X" }
+            isLength(station.centerX, LENGTH_BOUNDS);
+
+            annotation { "Name" : "Center Y" }
+            isLength(station.centerY, LENGTH_BOUNDS);
+
+            annotation { "Name" : "Major axis (semi-axis length, final)" }
+            isLength(station.majorAxis, LENGTH_BOUNDS);
+
+            annotation { "Name" : "Minor axis (semi-axis length, final)" }
+            isLength(station.minorAxis, LENGTH_BOUNDS);
+
+            annotation { "Name" : "Tilt" }
+            isAngle(station.tilt, TILT_ANGLE_BOUNDS);
+
+            annotation { "Name" : "Exponent n (2 = ellipse)" }
+            isReal(station.exponent, POSITIVE_REAL_BOUNDS);
+
+            annotation { "Name" : "Per-station offset (sculpting)", "Default" : false }
+            station.useLocalOffset is boolean;
+
+            if (station.useLocalOffset)
+            {
+                annotation { "Name" : "Station major offset" }
+                isLength(station.localMajorOffset, ZERO_DEFAULT_LENGTH_BOUNDS);
+
+                annotation { "Name" : "Station minor offset" }
+                isLength(station.localMinorOffset, ZERO_DEFAULT_LENGTH_BOUNDS);
+            }
+        }
+
+        annotation { "Name" : "Output type" }
+        definition.outputType is LoftOutputType;
+
+        annotation { "Name" : "Keep station curves (uncheck to auto-delete after lofting)", "Default" : true }
+        definition.keepCurves is boolean;
+    }
+    {
+        // Spacing validation against the (possibly hand-edited) station heights.
+        var stationZs = [];
+        for (var station in definition.stations)
+        {
+            stationZs = append(stationZs, station.stationZ);
+        }
+
+        for (var j = 1; j < size(stationZs); j += 1)
+        {
+            const actualGap = abs(stationZs[j] - stationZs[j - 1]);
+            if (abs(actualGap - definition.spacing) > 0.5 * millimeter)
+            {
+                println("Warning: station gap " ~ toString(actualGap) ~ " does not match declared spacing " ~ toString(definition.spacing));
+            }
+        }
+
+        var profiles = [];
+        const ptsPerQuadrant = definition.pointsPerQuadrant;
+        const totalPoints = ptsPerQuadrant * 4;
+        const stationCount = size(definition.stations);
+
+        // Added height is stretched evenly across the gaps: station 0 stays
+        // put, the last station rises by the full addedHeight.
+        const extraPerGap = (stationCount > 1) ? (definition.addedHeight / (stationCount - 1)) : (0 * millimeter);
+
+        // Legacy instances (not yet migrated) still get the global offset at
+        // regen, exactly like the old script. Migrated/new ones already have
+        // it in the table.
+        const legacyOffsets = definition.offsetsBakedIn != true;
+        const globalMajor = legacyOffsets ? definition.majorOffset : 0 * millimeter;
+        const globalMinor = legacyOffsets ? definition.minorOffset : 0 * millimeter;
+
+        const useFit = definition.useFit == true;
+        const fitRows = useFit ? readFitRows(definition.fitTable) : [];
+        const tableLength = (stationCount > 1) ? stationZs[stationCount - 1] - stationZs[0] : 0 * millimeter;
+        if (useFit && tableLength <= 0 * millimeter)
+        {
+            throw regenError("The fit needs at least two stations in the table, lowest first.", ["stations"]);
+        }
+
+        for (var i = 0; i < stationCount; i += 1)
+        {
+            const station = definition.stations[i];
+            const stationZ = station.stationZ;
+            var finalZ = stationZ + i * extraPerGap;
+            var cx = station.centerX;
+            var cy = station.centerY;
+            var baseMajor = station.majorAxis + globalMajor;
+            var baseMinor = station.minorAxis + globalMinor;
+            var tilt = station.tilt;
+            var n = station.exponent;
+
+            if (useFit)
+            {
+                const w = definition.fitInfluence;
+                const fit = fitAt(fitRows, (stationZ - stationZs[0]) / tableLength, tilt);
+                if (definition.fitHeights)
+                {
+                    finalZ = mix(finalZ, fit.z, w);
+                }
+                if (station.locked != true)
+                {
+                    cx = mix(cx, fit.cx, w);
+                    cy = mix(cy, fit.cy, w);
+                    baseMajor = mix(baseMajor, fit.a + definition.fitOffset, w);
+                    baseMinor = mix(baseMinor, fit.b + definition.fitOffset, w);
+                    tilt = mix(tilt, fit.tilt, w);
+                    n = mix(n, fit.n, w);
+                }
+            }
+
+            // Table values already include the global offsets (applied on
+            // import). Per-station sculpting offsets are added here, at regen,
+            // so they stay visible as separate numbers in the dialog.
+            const useLocal = station.useLocalOffset == true;
+            const localMajor = (useLocal && station.localMajorOffset != undefined) ? station.localMajorOffset : 0 * millimeter;
+            const localMinor = (useLocal && station.localMinorOffset != undefined) ? station.localMinorOffset : 0 * millimeter;
+
+            const a = baseMajor + localMajor;   // semi-major
+            const b = baseMinor + localMinor;   // semi-minor
+
+            // Warning only (not an error) so nothing that regenerated before
+            // starts failing now.
+            if (a <= 0 * millimeter || b <= 0 * millimeter)
+            {
+                reportFeatureWarning(context, id, "Station " ~ (i + 1) ~ " has a zero or negative semi-axis after offsets.");
+            }
+
+            var worldPoints = [];
+
+            for (var k = 0; k < totalPoints; k += 1)
+            {
+                const t = (k * (360 / totalPoints)) * degree;
+                const cosT = cos(t);
+                const sinT = sin(t);
+
+                const xLocal = signReal(cosT) * powReal(abs(cosT), 2 / n) * a;
+                const yLocal = signReal(sinT) * powReal(abs(sinT), 2 / n) * b;
+
+                const xWorld = cx + xLocal * cos(tilt) - yLocal * sin(tilt);
+                const yWorld = cy + xLocal * sin(tilt) + yLocal * cos(tilt);
+
+                worldPoints = append(worldPoints, vector(xWorld, yWorld, finalZ));
+            }
+
+            worldPoints = append(worldPoints, worldPoints[0]); // close the loop
+
+            opFitSpline(context, id + ("stationCurve" ~ i), {
+                "points" : worldPoints
+            });
+
+            profiles = append(profiles, qCreatedBy(id + ("stationCurve" ~ i), EntityType.EDGE));
+
+            // Centroid point. Only made when explicitly checked; a missing
+            // value (older rows) counts as off.
+            if (definition.makeCentroids && station.makeCentroid == true)
+            {
+                opPoint(context, id + ("centroid" ~ i), {
+                    "point" : vector(cx, cy, finalZ)
+                });
+            }
+
+            // Axis end points: local (+/-a, 0) and (0, +/-b), rotated by tilt.
+            // The superellipse hits these exactly for any n, so the points lie
+            // on the station curve. Only made when explicitly checked; a
+            // missing value (older rows) counts as off.
+            if (definition.makeAxisPoints && station.makeAxisEnds == true)
+            {
+                const cosTilt = cos(tilt);
+                const sinTilt = sin(tilt);
+
+                // Major axis direction = (cos, sin); minor = (-sin, cos).
+                const majDx = a * cosTilt;
+                const majDy = a * sinTilt;
+                const minDx = -b * sinTilt;
+                const minDy = b * cosTilt;
+
+                opPoint(context, id + ("majorPos" ~ i), {
+                    "point" : vector(cx + majDx, cy + majDy, finalZ)
+                });
+                opPoint(context, id + ("majorNeg" ~ i), {
+                    "point" : vector(cx - majDx, cy - majDy, finalZ)
+                });
+                opPoint(context, id + ("minorPos" ~ i), {
+                    "point" : vector(cx + minDx, cy + minDy, finalZ)
+                });
+                opPoint(context, id + ("minorNeg" ~ i), {
+                    "point" : vector(cx - minDx, cy - minDy, finalZ)
+                });
+            }
+        }
+
+        if (definition.outputType == LoftOutputType.SURFACE_ONLY)
+        {
+            opLoft(context, id + "loft1", {
+                "profileSubqueries" : profiles,
+                "bodyType" : ToolBodyType.SURFACE
+            });
+        }
+        else if (definition.outputType == LoftOutputType.SOLID)
+        {
+            opLoft(context, id + "loft1", {
+                "profileSubqueries" : profiles
+            });
+        }
+
+        if (!definition.keepCurves)
+        {
+            opDeleteBodies(context, id + "cleanupCurves", {
+                "entities" : qUnion(profiles)
+            });
+        }
+    });

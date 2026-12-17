@@ -3167,6 +3167,16 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
     sessions in the same run), false events per minute relaxed 1.67 and 0.34 (band 0 to 2.0), holding 1.0 and
     0.34 (band 0 to 1.67).
 
+## 2026-12-17: fitting the socket loft to a second scan
+
+- `socket-design/superellipse_loft.fs`, the Onshape feature behind the base shell, takes a second stations CSV. The
+  table keeps the general shell's rows, so station count, order and curve ids don't change when the fit does, and
+  the second file sets the shape (influence 0 to 1). Re-importing a CSV with another row count (the patient fit has
+  11, the general shell 6) added or removed curves, the likely reason later features lost their references.
+- Fit tilts are turned to the version nearest the table's (a superellipse repeats every 180 degrees, every 90 with
+  the axes swapped), so the curve's start point doesn't jump. Maths checked in Python on the existing CSVs, not yet
+  run in Onshape.
+
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 
 Now: control on the signs
