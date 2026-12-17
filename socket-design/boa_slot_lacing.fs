@@ -124,6 +124,23 @@ function nearestSurface(context is Context, faces is Query, p is Vector, signHin
     return { "point" : s.point, "normal" : n, "face" : face };
 }
 
+// Whether the picked faces run along the guide. After the shell is rebuilt a
+// pick can end up on an end face, which pulls every surface point onto it.
+function facesFollowGuide(context is Context, faces is Query, guideEdge is Query) returns boolean
+{
+    var good = 0;
+    for (var s in [0.2, 0.35, 0.5, 0.65, 0.8])
+    {
+        const at = evEdgeTangentLine(context, { "edge" : guideEdge, "parameter" : s, "arcLengthParameterization" : true });
+        const normal = nearestSurface(context, faces, at.origin, at.direction).normal;
+        if (abs(dot(normal, at.direction)) < 0.8)
+        {
+            good += 1;
+        }
+    }
+    return good >= 3;
+}
+
 // Frame on the shell's OUTER surface nearest to approxPoint.
 //   Q : point on the surface
 //   n : outward surface normal
@@ -759,7 +776,7 @@ export const boaSlotLacing = defineFeature(function(context is Context, id is Id
         const debug = definition.debug;
         const shell = definition.shell;
         const picked = !isQueryEmpty(context, definition.outerFaces);
-        const surf = {
+        var surf = {
                 "faces" : picked ? definition.outerFaces : qOwnedByBody(shell, EntityType.FACE),
                 "picked" : picked,
                 "centroid" : evApproximateCentroid(context, { "entities" : shell })
@@ -787,6 +804,15 @@ export const boaSlotLacing = defineFeature(function(context is Context, id is Id
         opFitSpline(context, id + "guide", { "points" : guidePts });
         const guideEdge = qCreatedBy(id + "guide", EntityType.EDGE);
         const guide = { "edge" : guideEdge, "length" : evLength(context, { "entities" : guideEdge }) };
+
+        if (surf.picked && !facesFollowGuide(context, surf.faces, guideEdge))
+        {
+            surf.picked = false;
+            surf.faces = qOwnedByBody(shell, EntityType.FACE);
+            const pickMessage = "The picked outer wall face is an end face, not the wall, so the wall was found automatically. Re-pick it to clear this.";
+            println(pickMessage);
+            reportFeatureWarning(context, id, pickMessage);
+        }
 
         const halfW = definition.slotWidth / 2;
         var sStart = definition.slotStartOffset / guide.length;

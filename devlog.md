@@ -3212,11 +3212,15 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   worst 0.53. Thinnest liner wall 1.0 mm on the 1 mm fit and 2.0 on the 2 mm fit. Below about 20 mm the scan's
   rounded-off elbow end is replaced by a straight opening. CSV and not STL, because an STL stays a mesh of 14,000
   facets in Onshape. Not run in Onshape yet.
-- BOA slot feature (`socket-design/boa_slot_lacing.fs`) failed on Chloe's shell with a self-intersection. Likely
-  cause: its slot cutter reached 10 mm either side of the surface, and the fitted shell bends along the arm to a 4 to
-  8 mm radius near the wrist (z 173 to 180, depends on the blend), where the general shell never goes under 72 mm.
-  The cutter now reaches 2.5 mm out and 2 mm past the measured wall. Sweep errors name the step and the tightest
-  bend. Not run in Onshape yet. The bend comes from the fit following the scan's rounded-off wrist end.
+- BOA slot feature (`socket-design/boa_slot_lacing.fs`) failed on Chloe's shell with a self-intersection. From its
+  console output: the "Outer wall face(s)" pick had moved to an end face when the shell was rebuilt, so every slot
+  point was projected onto z 185 and the path bent to a 0.1 mm radius. The feature now notices and finds the wall
+  itself, with a warning. Not run in Onshape yet.
+- Second risk for the same feature, not the cause here: its slot cutter reached 10 mm either side of the surface, and
+  the fitted shell bends along the arm to a 4 to 8 mm radius near the wrist (z 173 to 180, depends on the blend),
+  where the general shell never goes under 72 mm. The cutter now reaches 2.5 mm out and 2 mm past the measured wall.
+  Sweep errors name the step and the tightest bend. The bend comes from the fit following the scan's rounded-off
+  wrist end.
 - The roll search can't tell half a turn apart on that scan (0.08 mm per station on average), and logs a
   warning. Patient fit then keeps the scan's own side. Adapt keeps its old choice, because the side changes its
   sizes by up to 4.5 mm at the end stations.
