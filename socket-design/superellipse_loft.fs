@@ -242,10 +242,10 @@ function sectionBetween(fit is map, below is map, belowFit is map, above is map,
 // along: 0 at the first station, 1 at the last
 function fitAt(fit is array, along is number) returns map
 {
-    const last = size(fit) - 1;
-    const z = mix(fit[0].z, fit[last].z, min(max(along, 0), 1));
+    const top = size(fit) - 1;
+    const z = mix(fit[0].z, fit[top].z, min(max(along, 0), 1));
     var k = 0;
-    while (k < last - 1 && z > fit[k + 1].z)
+    while (k < top - 1 && z > fit[k + 1].z)
     {
         k += 1;
     }
@@ -660,7 +660,7 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
         var extraCurves = [];
         if (useFit)
         {
-            const last = size(fitRows) - 1;
+            const top = size(fitRows) - 1;
             var ordered = [];
             for (var i = 0; i < stationCount; i += 1)
             {
@@ -671,9 +671,9 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
                 }
                 const from = (stationZs[i] - stationZs[0]) / tableLength;
                 const to = (stationZs[i + 1] - stationZs[0]) / tableLength;
-                for (var r = 1; r < last; r += 1)
+                for (var r = 1; r < top; r += 1)
                 {
-                    const along = (fitRows[r].z - fitRows[0].z) / (fitRows[last].z - fitRows[0].z);
+                    const along = (fitRows[r].z - fitRows[0].z) / (fitRows[top].z - fitRows[0].z);
                     // Rows this close to a station are that station.
                     if (along < from + 0.02 || along > to - 0.02)
                     {

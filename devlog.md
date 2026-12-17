@@ -3195,10 +3195,17 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   are optimised together, by repeated linear programs, for the smallest average and largest gap with the clearance
   plus 0.2 mm as a hard minimum. It has to clear with two different blends between stations, since Onshape's is not
   known exactly. The number of sections is picked automatically, the fewest within 0.1 mm of the best average.
-- Chloe's scan, 10 stations, true distance from skin to shell, rounded-off scan ends left out (min / mean / max mm):
-  old fit at 2 mm 1.7 / 4.1 / 9.9, new at 2 mm 2.2 / 3.4 / 7.3, new at 1 mm 1.3 / 2.4 / 6.3. The widest spot is the
-  elbow end, around 15 to 20 mm up. One free oval per slice only gets to about 0.6 mm over the minimum on average,
-  so what's left is the arm not being oval. Ovals stay (Noah: better for manufacturing and looks).
+- Chloe's scan, 11 stations, true distance from skin to shell, rounded-off scan ends left out (min / mean / max mm):
+  first version at 2 mm 1.7 / 4.1 / 9.9, now at 2 mm 2.1 / 3.1 / 7.4, at 1 mm 1.2 / 2.2 / 6.4. The widest spot is
+  the elbow end, around 15 to 20 mm up. With other guesses at the blend between stations (pchip, Akima) the minimum
+  drops to 1.8 and 0.8. Second arm (`forearm-optmized.stl`) at 1 mm: 1.2 / 2.4 / 8.8 with 9 stations.
+- The optimiser got stuck at first: pchip between stations isn't smooth in the station values, so steps were
+  refused. With blends that are linear in them it lands on the same fit from nudged starts. Gaps are taken square to
+  the wall, along the line from the centre they read up to 0.5 mm too large.
+- Tried, not built: an egg shape (each half of an axis its own length) takes the average from 3.2 to 3.0 mm on
+  Chloe and 3.3 to 2.9 on the second arm, whose widest mid-arm spot goes from 9.0 to 5.7. Sliding the extra sections
+  along the arm gains 0.02 mm, not worth it. Mirrored and turned scans fit the same within 0.1 mm on average.
+- Ovals stay (Noah: better for manufacturing and looks).
 - The roll search can't tell half a turn apart on that scan (0.08 mm per station on average), and logs a
   warning. Patient fit then keeps the scan's own side. Adapt keeps its old choice, because the side changes its
   sizes by up to 4.5 mm at the end stations.

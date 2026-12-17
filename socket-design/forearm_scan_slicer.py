@@ -1254,6 +1254,8 @@ def fit_patient_scan(mesh_path, station_percentages, axis="z", clearance_mm=0.0,
 # Each station parameter's step size in the optimiser: centre, semi-axes (mm), tilt (deg), exponent
 STEP = np.array([1.0, 1.0, 1.0, 1.0, 5.0, 0.2])
 EXPONENT_RANGE = (1.8, 3.0)
+# Share of a slice's points that can count as skin: 36 evenly round, next to 72 edge points
+RING_SHARE = 36 / 108
 
 
 def patient_in_loft_frame(mesh, axis_idx, roll_deg):
@@ -1273,23 +1275,34 @@ def patient_in_loft_frame(mesh, axis_idx, roll_deg):
 
 
 def _shape_gaps(shape, pts):
-    """Radial gaps of pts (slices x points x 2) in one superellipse per slice
-    (slices x cx, cy, a, b, tilt deg, n)."""
+    """Gaps between pts (slices x points x 2) and one superellipse per slice
+    (slices x cx, cy, a, b, tilt deg, n), square to the wall: the gap along the
+    line from the centre reads too large where the wall runs at an angle."""
     cx, cy, a, b, t, n = [shape[:, i:i + 1] for i in range(6)]
     th = np.radians(t)
     dx, dy = pts[:, :, 0] - cx, pts[:, :, 1] - cy
     x = np.abs(dx * np.cos(th) + dy * np.sin(th)) + 1e-9
     y = np.abs(-dx * np.sin(th) + dy * np.cos(th)) + 1e-9
     r = np.hypot(x, y)
-    return r / ((x / a) ** n + (y / b) ** n) ** (1.0 / n) - r
+    nx, ny = (x / a) ** (n - 1) / a, (y / b) ** (n - 1) / b
+    square = (nx * x + ny * y) / (np.hypot(nx, ny) * r)
+    return (r / ((x / a) ** n + (y / b) ** n) ** (1.0 / n) - r) * square
+
+
+def _blend_weights(z, heights):
+    """How much each station counts at each height (heights x stations), for two
+    guesses at how the loft runs between stations: a spline through all of them
+    and one that only follows its neighbours. Onshape's own blend isn't known
+    exactly, so the fit has to clear with both."""
+    from scipy.interpolate import CubicHermiteSpline, CubicSpline
+    one = np.eye(len(z))
+    if len(z) < 3:
+        return [CubicHermiteSpline(z, one, np.gradient(one, z, axis=0))(heights)]
+    return [CubicHermiteSpline(z, one, np.gradient(one, z, axis=0))(heights), CubicSpline(z, one)(heights)]
 
 
 def _blends(z, stations, heights):
-    """The loft between stations, guessed two ways. Onshape's own blend isn't
-    known exactly, so the fit has to clear with both."""
-    from scipy.interpolate import CubicSpline, PchipInterpolator
-    kinds = (PchipInterpolator, CubicSpline) if len(z) > 2 else (PchipInterpolator,)
-    return [kind(z, stations)(heights) for kind in kinds]
+    return [w @ stations for w in _blend_weights(z, heights)]
 
 
 class _ScanSlices:
@@ -1323,22 +1336,40 @@ class _ScanSlices:
         return self.heights[k], self.pts[k], self.skin[k]
 
 
-def tighten_stations(z, start, slices, target_mm, max_weight=0.3, iterations=80):
+def tighten_stations(z, start, slices, target_mm, also_clear=(), max_weight=0.3, iterations=30):
     """Moves, turns, sizes and rounds all stations together for the smallest
     average (and largest) gap, with every point of the scan at least target_mm
     inside. Repeats a linear program around the current stations. z: heights,
-    start: stations x (cx, cy, a, b, tilt deg, n)."""
+    start: stations x (cx, cy, a, b, tilt deg, n). slices: every 2 mm, plus the
+    ones at the heights in also_clear."""
     from scipy.optimize import linprog
+    from scipy.sparse import csr_matrix
     heights, pts, skin = slices.between(z[0], z[-1])
+    every = np.isclose(heights % 2.0, 0.5)
+    use = every | np.isin(heights, also_clear)
+    heights, pts, skin = heights[use], pts[use], skin[use] & every[use][:, None]
     k, nv = len(z), 6 * len(z)
+    weights = np.vstack(_blend_weights(z, heights))
+    times = len(weights) // len(heights)
+    pts, count = np.tile(pts, (times, 1, 1)), np.tile(skin, (times, 1)).ravel()
 
     def gaps(st):
-        return np.concatenate([_shape_gaps(s, pts).ravel() for s in _blends(z, st, heights)])
-    count = np.tile(skin.ravel(), 2 if k > 2 else 1)
+        return _shape_gaps(weights @ st, pts).ravel()
+
+    def slopes(st, g):
+        # change of every gap per step of every station parameter
+        shape, per = weights @ st, pts.shape[1]
+        out = np.empty((g.size, k, 6))
+        for c in range(6):
+            moved = shape.copy()
+            moved[:, c] += 1e-4 * STEP[c]
+            d = (_shape_gaps(moved, pts).ravel() - g) / 1e-4
+            out[:, :, c] = d[:, None] * np.repeat(weights, per, axis=0)
+        return out.reshape(g.size, nv)
 
     # Small penalties for a smooth shell: no kinks from station to station, and
     # an end station on a rounded-off cap carries on straight from its neighbour.
-    capped = [i for i, j in ((0, 1), (k - 1, k - 2)) if skin[np.argmin(np.abs(heights - z[i]))].sum() < 18]
+    capped = [i for i, j in ((0, 1), (k - 1, k - 2)) if skin[np.abs(heights - z[i]) <= 2].mean() < 0.5 * RING_SHARE]
     bends = []
     for i in range(1, k - 1):
         lo, hi = z[i] - z[i - 1], z[i + 1] - z[i]
@@ -1351,7 +1382,7 @@ def tighten_stations(z, start, slices, target_mm, max_weight=0.3, iterations=80)
         for c in range(6):
             row = np.zeros(nv)
             row[[6 * i + c, 6 * j + c]] = 1, -1
-            bends.append(row * 0.3)
+            bends.append(row * 3.0)
     bends = np.array(bends).reshape(-1, nv) / k
 
     def cost(st, g):
@@ -1362,12 +1393,8 @@ def tighten_stations(z, start, slices, target_mm, max_weight=0.3, iterations=80)
     st[:, 5] = st[:, 5].clip(*EXPONENT_RANGE)
     g, reach, nb = gaps(st), 1.0, len(bends)
     for _ in range(iterations):
-        jac = np.empty((g.size, nv))
-        for j in range(nv):
-            d = np.zeros(nv)
-            d[j] = 1e-4
-            jac[:, j] = (gaps(st + d.reshape(k, 6) * STEP) - g) / 1e-4
-        tight = g < target_mm + 6 * reach + 2
+        jac = slopes(st, g)
+        tight = g < target_mm + 3 * reach + 1
         wide = count & (g > g[count].max() - 6 * reach - 1)
         bent = bends @ (st / STEP).ravel()
         nt, nw = tight.sum(), wide.sum()
@@ -1381,7 +1408,7 @@ def tighten_stations(z, start, slices, target_mm, max_weight=0.3, iterations=80)
         lo, hi = np.full((k, 6), -reach), np.full((k, 6), reach)
         lo[:, 5] = np.maximum(lo[:, 5], (EXPONENT_RANGE[0] - st[:, 5]) / STEP[5])
         hi[:, 5] = np.minimum(hi[:, 5], (EXPONENT_RANGE[1] - st[:, 5]) / STEP[5])
-        sol = linprog(np.concatenate([jac[count].mean(axis=0), [max_weight, 5.0], np.ones(nb)]), A_ub=a_ub, b_ub=b_ub,
+        sol = linprog(np.concatenate([jac[count].mean(axis=0), [max_weight, 5.0], np.ones(nb)]), A_ub=csr_matrix(a_ub), b_ub=b_ub,
                       bounds=list(zip(lo.ravel(), hi.ravel())) + [(0, None)] * (2 + nb), method="highs")
         if sol.status == 0:
             new = st + sol.x[:nv].reshape(k, 6) * STEP
@@ -1389,6 +1416,8 @@ def tighten_stations(z, start, slices, target_mm, max_weight=0.3, iterations=80)
             gain = cost(st, g) - cost(new, g_new)
             if gain > 1e-5:
                 st, g, reach = new, g_new, min(1.5 * reach, 3.0)
+                if gain < 2e-3:
+                    break
                 continue
         reach /= 2
         if reach < 2e-3:
@@ -1423,24 +1452,25 @@ def fit_patient_tight(mesh_path, general_csv, axis="z", clearance_mm=0.0, extra_
     extra = [] if auto else extra_sections
     pct, z, st, roll_deg = rough(extra, log=lambda m: log(m) if "rolled" in m or "CHECK" in m else None)
     scan = patient_in_loft_frame(mesh, axis_idx, roll_deg)
-    coarse, fine = _ScanSlices(scan, 2.0), _ScanSlices(scan, 0.5)
+    slices = _ScanSlices(scan, 0.5)
     line = scan_centreline(scan, 2)
+
+    target = clearance_mm + margin_mm
+
+    def measure(z, st):
+        # every 0.5 mm: the gaps with the first blend, and the tightest spot with either
+        heights, pts, skin = slices.between(z[0], z[-1])
+        found = [_shape_gaps(s, pts) for s in _blends(z, st, heights)]
+        return heights, skin, found[0], np.min(found, axis=(0, 2))
 
     tries = []
     while True:
         st[:, :2] += line(z)
-        st = tighten_stations(z, st, coarse, clearance_mm + margin_mm)
-        heights, pts, skin = fine.between(z[0], z[-1])
-        found = [_shape_gaps(s, pts) for s in _blends(z, st, heights)]
-        short = clearance_mm + margin_mm - min(g.min() for g in found)
-        if short > 0:
-            # slices the optimiser skipped over
-            st[:, 2:4] += short
-            found = [_shape_gaps(s, pts) for s in _blends(z, st, heights)]
-        gap = found[0]
-        tries.append((gap[skin].mean(), gap[skin].max(), min(g.min() for g in found), pct, z, st))
-        log(f"{len(z)} stations: gap {tries[-1][2]:.1f}mm at the tightest, {tries[-1][0]:.1f}mm on average, "
-            f"{tries[-1][1]:.1f}mm at the widest.")
+        st = tighten_stations(z, st, slices, target, iterations=10)
+        heights, skin, gap, _ = measure(z, st)
+        tries.append((gap[skin].mean(), pct, z, st))
+        if auto:
+            log(f"Trying {len(z)} stations: about {tries[-1][0]:.1f}mm on average.")
         if not auto or len(tries) > max_extra:
             break
         if len(tries) > 2 and min(t[0] for t in tries[:-2]) - min(t[0] for t in tries) < 0.05:
@@ -1456,14 +1486,22 @@ def fit_patient_tight(mesh_path, general_csv, axis="z", clearance_mm=0.0, extra_
         pct, z, st, _ = rough(extra, roll_deg)
 
     best = min(t[0] for t in tries)
-    mean, widest, least, pct, z, st = next(t for t in tries if t[0] <= best + tolerance_mm)
-    if auto:
-        log(f"Kept {len(z)} stations: {least:.1f}mm at the tightest, {mean:.1f}mm on average, {widest:.1f}mm at the "
-            "widest (the scan's rounded-off ends not counted).")
+    _, pct, z, st = next(t for t in tries if t[0] <= best + tolerance_mm)
+    also = np.array([])
+    for _ in range(5):
+        st = tighten_stations(z, st, slices, target, also)
+        heights, skin, gap, tightest = measure(z, st)
+        short = target - tightest
+        if short.max() < 0.02:
+            break
+        # tight spots between the 2 mm slices: clear those as well, then go again
+        also = np.union1d(also, heights[short > 0.01])
+    log(f"Kept {len(z)} stations: {tightest.min():.1f}mm at the tightest, {gap[skin].mean():.1f}mm on average, "
+        f"{gap[skin].max():.1f}mm at the widest (the scan's rounded-off ends not counted).")
+    if tightest.min() < clearance_mm:
+        log("CHECK: couldn't keep the full clearance everywhere.")
     out = [("station_pct", "z_mm", "center_x_mm", "center_y_mm", "major_axis_mm", "minor_axis_mm", "tilt_deg",
             "exponent_n", "mean_gap_mm")]
-    heights, pts, skin = fine.between(z[0], z[-1])
-    gap = _shape_gaps(_blends(z, st, heights)[0], pts)
     for p, h, s in zip(pct, z, st):
         near = skin & (np.abs(heights - h) <= 5)[:, None]
         out.append((round(float(p), 4), round(float(h), 4), *(round(float(v), 4) for v in s),
