@@ -3185,17 +3185,20 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
 - The loft has a Sculpting dropdown (Noah): Manual is the table as before, Automated is the patient fit. In
   Automated each station can be adjusted per side (+ relieves, - tightens) for pressure points: half the amount goes
   into the axis, half moves the centre, so the opposite side stays put at that station.
-- Six stations (the general shell's) fit this arm loosely: at 2 mm clearance the median gap is 7.4 mm, 8 to 10 mm
-  over the last third, against 4.1 mm with 11 stations. Each station has to grow until the stretch between them
-  clears, so more sections tighten it, not a smaller clearance.
-- Patient fit adds sections between the general shell's stations (default 1 per gap). The loft runs through them as
-  extra curves with their own ids and deletes them after, the table's stations stay as they are. Median gap at
-  2 mm: 7.4 mm with none, 4.2 with 1, 4.0 with 2 or 3. Not yet checked in Onshape that the lofted face keeps its
-  references.
-- Patient fit picks the number of extra sections itself (auto, the default): adds one at a time where there's the
-  most spare room, up to 10, then keeps the fewest within 0.25 mm of the best average gap. At 2 mm clearance,
-  Chloe's scan (`smoothed.stl`): 8 stations at 4.73 mm, the same as 11 evenly placed (4.70), 16 only gets 4.59.
-  `forearm-optmized.stl`: 10 stations at 4.37 mm, best 4.24. The extra ones go near the ends on both.
+- Patient fit adds sections between the general shell's stations. The loft runs through them as extra curves with
+  their own ids and deletes them after, the table's stations stay as they are. Not yet checked in Onshape that the
+  lofted face keeps its references.
+- First version of the fit was loose (Noah): best oval per station, then both axes grown until nothing clips. It also
+  re-centred every slice, which straightens the arm, so gaps were off by up to 1.4 mm against the real one (asked
+  for 2 mm, got 1.7 in places).
+- Now (`fit_patient_tight`) the arm stays as scanned and every station's centre, axes, tilt and exponent (1.8 to 3)
+  are optimised together, by repeated linear programs, for the smallest average and largest gap with the clearance
+  plus 0.2 mm as a hard minimum. It has to clear with two different blends between stations, since Onshape's is not
+  known exactly. The number of sections is picked automatically, the fewest within 0.1 mm of the best average.
+- Chloe's scan, 10 stations, true distance from skin to shell, rounded-off scan ends left out (min / mean / max mm):
+  old fit at 2 mm 1.7 / 4.1 / 9.9, new at 2 mm 2.2 / 3.4 / 7.3, new at 1 mm 1.3 / 2.4 / 6.3. The widest spot is the
+  elbow end, around 15 to 20 mm up. One free oval per slice only gets to about 0.6 mm over the minimum on average,
+  so what's left is the arm not being oval. Ovals stay (Noah: better for manufacturing and looks).
 - The roll search can't tell half a turn apart on that scan (0.08 mm per station on average), and logs a
   warning. Patient fit then keeps the scan's own side. Adapt keeps its old choice, because the side changes its
   sizes by up to 4.5 mm at the end stations.
