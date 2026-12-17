@@ -3173,9 +3173,15 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   table keeps the general shell's rows, so station count, order and curve ids don't change when the fit does, and
   the second file sets the shape (influence 0 to 1). Re-importing a CSV with another row count (the patient fit has
   11, the general shell 6) added or removed curves, the likely reason later features lost their references.
-- Fit tilts are turned to the version nearest the table's (a superellipse repeats every 180 degrees, every 90 with
-  the axes swapped), so the curve's start point doesn't jump. Maths checked in Python on the existing CSVs, not yet
-  run in Onshape.
+- A superellipse repeats every 180 degrees, every 90 with the axes swapped. Fit tilts are kept continuous along the
+  arm, then the whole set is turned to the version nearest the table's. Matching each station to the table on its
+  own put two neighbours 100 degrees apart and would have twisted the loft. Maths checked in Python on the existing
+  CSVs, not yet run in Onshape.
+- Patient fit in the slicer takes the general stations CSV: same station percentages, and the scan is rolled to line
+  up with the general shell like Adapt does. On the aligned `smoothed.stl`, turned 0, 70 and 180 degrees, the sizes
+  come out the same within 0.1 mm, smallest gap 4.0 mm for 3.5 mm asked plus 0.5 mm loft margin.
+- The roll search can't tell half a turn apart on that scan (0.08 mm per station). It now keeps the scan's own
+  orientation when it's that close, in Adapt too, and says so in the log.
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 
