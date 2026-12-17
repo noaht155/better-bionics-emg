@@ -3185,6 +3185,9 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
 - The loft has a Sculpting dropdown (Noah): Manual is the table as before, Automated is the patient fit. In
   Automated each station can be adjusted per side (+ relieves, - tightens) for pressure points: half the amount goes
   into the axis, half moves the centre, so the opposite side stays put at that station.
+- Six stations (the general shell's) fit this arm loosely: at 2 mm clearance the median gap is 7.4 mm, 8 to 10 mm
+  over the last third, against 4.1 mm with 11 stations. Each station has to grow until the stretch between them
+  clears, so more sections tighten it, not a smaller clearance.
 - The roll search can't tell half a turn apart on that scan (0.08 mm per station on average), and logs a
   warning. Patient fit then keeps the scan's own side. Adapt keeps its old choice, because the side changes its
   sizes by up to 4.5 mm at the end stations.
