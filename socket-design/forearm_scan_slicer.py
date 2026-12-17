@@ -1509,6 +1509,47 @@ def fit_patient_tight(mesh_path, general_csv, axis="z", clearance_mm=0.0, extra_
     return out, scan
 
 
+def arm_outlines(scan, top, points=48, waves=12, reach_mm=20.0):
+    """The arm as rings for the Onshape arm feature: rows of z, x1, y1, x2, y2...
+    in the loft's frame, so it lands inside the shell. Each ring is the scan's
+    outline, lightly smoothed (waves: how many bumps round the ring it keeps).
+    Below the elbow's rounded-off end the widest outline runs straight down to
+    reach_mm under the shell, or a liner made from it would close up at the
+    opening. top: the shell's last station."""
+    slices = _ScanSlices(scan, 0.5)
+    share = slices.skin.mean(axis=1) / RING_SHARE
+    whole = slices.heights[share > 0.95]
+    low, high = whole.min(), whole.max()
+    end = min(top, scan.bounds[1][2]) - 0.5
+    angle = np.arange(points) * 2 * np.pi / points
+    middle = scan_centreline(scan, 2)(np.linspace(low, high, 50)).mean(axis=0)
+
+    def radii(z):
+        p = np.vstack([_densify_loop(lp) for lp in section_world_loops(scan, 2, z)[:1]]) - middle
+        order = np.argsort(np.arctan2(p[:, 1], p[:, 0]))
+        a, r = np.arctan2(p[:, 1], p[:, 0])[order], np.hypot(*p.T)[order]
+        fine = np.interp(np.arange(720) * np.pi / 360, np.r_[a, a + 2 * np.pi], np.r_[r, r])
+        wave = np.fft.rfft(fine)
+        wave[waves + 1:] = 0
+        return np.fft.irfft(wave, 720)[::720 // points]
+
+    opening = np.max([radii(z) for z in np.arange(low * 0.6, low + 0.1, 1.0)], axis=0)
+    # close together where the straight part starts, so the loft doesn't swing out there
+    body = np.r_[low, low + 4, np.linspace(low + 8, high, int(np.ceil((high - low - 8) / 8.0)) + 1)]
+    tip = np.linspace(high, end, max(2, int(np.ceil((end - high) / 2.5))) + 1)[1:]
+    rings = [(z, opening) for z in (-reach_mm, 0.5 * (low - 8 - reach_mm), low - 8, low - 4)]
+    rings += [(z, radii(z)) for z in np.r_[body, tip]]
+    # Soften the step from the straight part into the arm, never inwards of the arm
+    for i in range(4, 6):
+        z, r = rings[i]
+        rings[i] = (z, np.maximum(r, (rings[i - 1][1] + 2 * r + rings[i + 1][1]) / 4))
+    rows = [("z_mm", *(f"{c}{i + 1}_mm" for i in range(points) for c in "xy"))]
+    for z, r in rings:
+        xy = middle + r[:, None] * np.column_stack([np.cos(angle), np.sin(angle)])
+        rows.append((round(float(z), 4), *(round(float(v), 4) for v in xy.ravel())))
+    return rows
+
+
 def bake_offsets(stations_csv, offset_rows):
     """The general stations with the offsets added into their semi-axes, in the
     normal stations format: loads straight into the loft feature's station
@@ -2061,9 +2102,11 @@ class SlicerGUI:
                     )
                     stem = out_path[:-4] if out_path.lower().endswith(".csv") else out_path
                     scan.export(stem + "_in_loft_frame.stl")
+                    write_csv(arm_outlines(scan, rows[-1][1]), stem + "_arm.csv")
                     self.log(f"Pick {out_path} in the loft with Sculpting set to Automated, with the general CSV left "
                              f"in the table. {stem}_in_loft_frame.stl is the scan lined up with the shell. "
                              "The length comes from the scan, added height isn't used.")
+                    self.log(f"{stem}_arm.csv is the arm itself for the arm solid feature, to cut the liner with.")
                 elif patient:
                     self.log(f"Patient fit, station positions: {station_percentages}%")
                     rows, offs = fit_patient_scan(
