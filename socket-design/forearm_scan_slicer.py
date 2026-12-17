@@ -844,10 +844,11 @@ def read_station_csv(path):
     return out
 
 
-def find_roll(stations, point_sets, clearance_mm=0.0, log=lambda m: None):
+def find_roll(stations, point_sets, clearance_mm=0.0, log=lambda m: None, keep_side=False):
     """One roll (radians) for the whole arm that lines a scan up with the
     general stations: the one that needs the least growth overall. point_sets:
-    each station's centred scan points, None where the scan has no section."""
+    each station's centred scan points, None where the scan has no section.
+    keep_side: when half a turn round fits about as well, stay on the scan's own side."""
     valid = [(st, pts) for st, pts in zip(stations, point_sets) if pts is not None]
     if not valid:
         return 0.0
@@ -867,14 +868,14 @@ def find_roll(stations, point_sets, clearance_mm=0.0, log=lambda m: None):
         fine = roll + np.radians(np.arange(-3 * step, 3 * step + 1e-9, step))
         roll = float(fine[int(np.argmin([total(rl) for rl in fine]))])
     # Superellipses look the same half a turn round, only the centres tell them
-    # apart. When that's too close to call, keep the scan's own orientation.
+    # apart.
     margin = abs(total(roll + np.pi) - total(roll)) / len(valid)
-    if margin < 1.0 and np.cos(roll) < 0:
-        roll += np.pi
+    if keep_side and margin < 1.0 and np.cos(roll) < 0:
+        roll = (roll + np.pi) % (2 * np.pi)
     log(f"New scan rolled {np.degrees(roll) % 360:.1f}deg to line up with the general stations.")
     if margin < 1.0:
-        log(f"CHECK: half a turn round fits about as well ({margin:.2f}mm per station), kept the way closest to the "
-            "scan's own orientation. Make sure the palm side faces the right way in the loft-frame STL.")
+        log(f"CHECK: half a turn round fits about as well ({margin:.2f}mm per station on average). "
+            "Make sure the palm side faces the right way in the loft-frame STL.")
     return roll
 
 
@@ -1097,7 +1098,8 @@ def fit_patient_scan(mesh_path, station_percentages, axis="z", clearance_mm=0.0,
         log("Station positions from the general CSV: " + ", ".join(f"{p:g}" for p in station_percentages) + "%")
         at = [min(max(bmin + p / 100.0 * length, bmin + 0.5), bmax - 0.5) for p in station_percentages]
         roll = find_roll(general, [envelope_points(mesh, axis_idx, lo, hi, centre=centre)[0]
-                                   for lo, hi in envelope_windows(at, bmin + 0.5, bmax - 0.5)], clearance_mm, log)
+                                   for lo, hi in envelope_windows(at, bmin + 0.5, bmax - 0.5)], clearance_mm, log,
+                         keep_side=True)
         roll = np.radians(round(np.degrees(roll), 2))  # as written to the offsets CSV
     turn = np.array([[np.cos(roll), np.sin(roll)], [-np.sin(roll), np.cos(roll)]])
 
