@@ -53,6 +53,12 @@ import(path : "onshape/std/common.fs", version : "3070.0");
 // fall between the table's stations become extra loft sections with ids of
 // their own, so a closer fit doesn't change the table's curves. Per-station offsets are added on top of the fit.
 
+// Arm solid: "Also make the arm" (Automated only) turns the slicer's _arm.csv
+// into the arm as a solid in the same frame, whatever the fit influence.
+// Subtract it from the enclosed inside of the shell and what is left is the
+// liner. The loft and its ids don't depend on it: if the arm fails, the
+// feature only warns.
+
 // MANUAL first, so features made before this option keep working as they did.
 export enum SculptingMode
 {
@@ -263,6 +269,51 @@ function fitAt(fit is array, along is number) returns map
     };
 }
 
+// One ring per CSV row: z_mm, x1_mm, y1_mm, x2_mm, y2_mm...
+function makeArmSolid(context is Context, id is Id, table)
+{
+    if (table == undefined || table.csvData == undefined || size(table.csvData) < 3)
+    {
+        throw "No arm outlines";
+    }
+    const rows = table.csvData;
+    const columns = size(rows[0]);
+    if (columns < 17)
+    {
+        throw "Not an arm outline file";
+    }
+
+    // A solid loft needs faces as profiles, so each ring is a sketch region.
+    var profiles = [];
+    var sketches = [];
+    for (var i = 1; i < size(rows); i += 1)
+    {
+        const row = rows[i];
+        if (size(row) < columns || !(row[0] is number))
+        {
+            continue;
+        }
+        var points = [];
+        for (var c = 1; c + 1 < columns; c += 2)
+        {
+            points = append(points, vector(row[c], row[c + 1]) * millimeter);
+        }
+        points = append(points, points[0]); // close the loop
+
+        const ringId = id + ("ring" ~ i);
+        const ring = newSketchOnPlane(context, ringId, {
+                    "sketchPlane" : plane(vector(0, 0, row[0]) * millimeter, vector(0, 0, 1), vector(1, 0, 0))
+                });
+        skFitSpline(ring, "outline", { "points" : points });
+        skSolve(ring);
+        profiles = append(profiles, qSketchRegion(ringId));
+        sketches = append(sketches, qCreatedBy(ringId, EntityType.BODY));
+    }
+
+    opLoft(context, id + "solid", { "profileSubqueries" : profiles });
+    opDeleteBodies(context, id + "cleanupRings", { "entities" : qUnion(sketches) });
+}
+
 // ---- Editing logic: builds the station table from CSV + offsets ----
 export function updateLoftStations(context is Context, id is Id, oldDefinition is map, definition is map, isCreating is boolean) returns map
 {
@@ -397,6 +448,15 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
 
             annotation { "Name" : "Fit offset (added to both semi-axes of the fit)" }
             isLength(definition.fitOffset, ZERO_DEFAULT_LENGTH_BOUNDS);
+
+            annotation { "Name" : "Also make the arm (solid, to cut a liner with)", "Default" : false }
+            definition.makeArm is boolean;
+
+            if (definition.makeArm)
+            {
+                annotation { "Name" : "Arm outlines (CSV ending in _arm)" }
+                definition.armTable is TableData;
+            }
         }
 
         annotation { "Name" : "Expected spacing (for validation only)" }
@@ -716,5 +776,17 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
             opDeleteBodies(context, id + "cleanupCurves", {
                 "entities" : qUnion(profiles)
             });
+        }
+
+        if (useFit && definition.makeArm == true)
+        {
+            try
+            {
+                makeArmSolid(context, id + "arm", definition.armTable);
+            }
+            catch
+            {
+                reportFeatureWarning(context, id, "The arm wasn't made. Pick the CSV ending in _arm from the same slicer run as the fit CSV.");
+            }
         }
     });

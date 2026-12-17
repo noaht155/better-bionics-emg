@@ -1509,10 +1509,11 @@ def fit_patient_tight(mesh_path, general_csv, axis="z", clearance_mm=0.0, extra_
     return out, scan
 
 
-def arm_outlines(scan, top, points=48, waves=12, reach_mm=20.0):
-    """The arm as rings for the Onshape arm feature: rows of z, x1, y1, x2, y2...
+def arm_outlines(scan, top, points=72, waves=24, reach_mm=20.0):
+    """The arm as rings for the Onshape loft's arm option: rows of z, x1, y1, x2, y2...
     in the loft's frame, so it lands inside the shell. Each ring is the scan's
-    outline, lightly smoothed (waves: how many bumps round the ring it keeps).
+    outline, lightly smoothed (waves: how many bumps round the ring it keeps,
+    points has to divide 720).
     Below the elbow's rounded-off end the widest outline runs straight down to
     reach_mm under the shell, or a liner made from it would close up at the
     opening. top: the shell's last station."""
@@ -1535,7 +1536,7 @@ def arm_outlines(scan, top, points=48, waves=12, reach_mm=20.0):
 
     opening = np.max([radii(z) for z in np.arange(low * 0.6, low + 0.1, 1.0)], axis=0)
     # close together where the straight part starts, so the loft doesn't swing out there
-    body = np.r_[low, low + 4, np.linspace(low + 8, high, int(np.ceil((high - low - 8) / 8.0)) + 1)]
+    body = np.r_[low, low + 4, np.linspace(low + 8, high, int(np.ceil((high - low - 8) / 5.0)) + 1)]
     tip = np.linspace(high, end, max(2, int(np.ceil((end - high) / 2.5))) + 1)[1:]
     rings = [(z, opening) for z in (-reach_mm, 0.5 * (low - 8 - reach_mm), low - 8, low - 4)]
     rings += [(z, radii(z)) for z in np.r_[body, tip]]
@@ -2106,7 +2107,7 @@ class SlicerGUI:
                     self.log(f"Pick {out_path} in the loft with Sculpting set to Automated, with the general CSV left "
                              f"in the table. {stem}_in_loft_frame.stl is the scan lined up with the shell. "
                              "The length comes from the scan, added height isn't used.")
-                    self.log(f"{stem}_arm.csv is the arm itself for the arm solid feature, to cut the liner with.")
+                    self.log(f"{stem}_arm.csv is the arm itself: tick 'Also make the arm' in the loft and pick it, to cut the liner with.")
                 elif patient:
                     self.log(f"Patient fit, station positions: {station_percentages}%")
                     rows, offs = fit_patient_scan(

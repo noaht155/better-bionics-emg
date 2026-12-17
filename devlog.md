@@ -3206,11 +3206,12 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   Chloe and 3.3 to 2.9 on the second arm, whose widest mid-arm spot goes from 9.0 to 5.7. Sliding the extra sections
   along the arm gains 0.02 mm, not worth it. Mirrored and turned scans fit the same within 0.1 mm on average.
 - Ovals stay (Noah: better for manufacturing and looks).
-- Liner between arm and shell: the slicer also writes `<name>_arm.csv` (the scan's outline, 48 points per ring, in the
-  loft's frame) and `socket-design/arm_solid.fs` turns it into a solid to subtract from the enclosed inside of the
-  shell. Estimated in Python: within 0.5 mm of Chloe's scan (99 % under 0.3), thinnest liner wall 0.9 mm on the 1 mm
-  fit and 1.9 on the 2 mm fit. Below about 20 mm the scan's rounded-off elbow end is replaced by a straight
-  opening. Not run in Onshape yet.
+- Liner between arm and shell: the slicer also writes `<name>_arm.csv` (the scan's outline, 72 points per ring, a
+  ring every 5 mm, in the loft's frame) and the loft's "Also make the arm" option turns it into a solid to subtract
+  from the enclosed inside of the shell. Estimated in Python: 0.02 mm off Chloe's scan on average, 99 % under 0.12,
+  worst 0.53. Thinnest liner wall 1.0 mm on the 1 mm fit and 2.0 on the 2 mm fit. Below about 20 mm the scan's
+  rounded-off elbow end is replaced by a straight opening. CSV and not STL, because an STL stays a mesh of 14,000
+  facets in Onshape. Not run in Onshape yet.
 - The roll search can't tell half a turn apart on that scan (0.08 mm per station on average), and logs a
   warning. Patient fit then keeps the scan's own side. Adapt keeps its old choice, because the side changes its
   sizes by up to 4.5 mm at the end stations.
