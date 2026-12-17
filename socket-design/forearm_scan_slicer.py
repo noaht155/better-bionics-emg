@@ -1065,7 +1065,8 @@ def _growth_needed(pts, q, clearance):
 
 
 def fit_patient_scan(mesh_path, station_percentages, axis="z", clearance_mm=0.0, mode="equal",
-                     allow_shrink=True, progress_callback=None, loft_margin_mm=0.5, general_csv=None):
+                     allow_shrink=True, progress_callback=None, loft_margin_mm=0.5, general_csv=None,
+                     extra_sections=1):
     """Superellipse fit for one patient's scan, built to follow the limb:
       - slices are placed on one smooth centreline (no slice-to-slice jitter),
       - a station that lands on a slanted end cut (two lobes / notched outline)
@@ -1078,6 +1079,8 @@ def fit_patient_scan(mesh_path, station_percentages, axis="z", clearance_mm=0.0,
     With general_csv (the general shell's stations) the station percentages come
     from it, the scan is rolled to line up with it, and the tilts are written
     the way nearest the general ones, like the Onshape feature reads them.
+    extra_sections more stations go in each gap between the general ones, which
+    lets the fit follow the arm much closer than the general stations alone.
     Returns (stations_rows, offset_rows) in the adapt layout.
     """
     log = progress_callback or (lambda m: None)
@@ -1094,9 +1097,12 @@ def fit_patient_scan(mesh_path, station_percentages, axis="z", clearance_mm=0.0,
         general = read_station_csv(general_csv)
         if not all("station_pct" in st for st in general):
             raise ValueError("The general stations CSV has no station_pct column.")
-        station_percentages = [st["station_pct"] for st in general]
+        general_pct = [st["station_pct"] for st in general]
+        every = extra_sections + 1
+        station_percentages = [round(p0 + (p1 - p0) * j / every, 4) for p0, p1 in zip(general_pct, general_pct[1:])
+                               for j in range(every)] + general_pct[-1:]
         log("Station positions from the general CSV: " + ", ".join(f"{p:g}" for p in station_percentages) + "%")
-        at = [min(max(bmin + p / 100.0 * length, bmin + 0.5), bmax - 0.5) for p in station_percentages]
+        at = [min(max(bmin + p / 100.0 * length, bmin + 0.5), bmax - 0.5) for p in general_pct]
         roll = find_roll(general, [envelope_points(mesh, axis_idx, lo, hi, centre=centre)[0]
                                    for lo, hi in envelope_windows(at, bmin + 0.5, bmax - 0.5)], clearance_mm, log,
                          keep_side=True)
@@ -1151,7 +1157,7 @@ def fit_patient_scan(mesh_path, station_percentages, axis="z", clearance_mm=0.0,
         # general tilts. One by one to the general tilts can twist the loft.
         for i in range(1, len(fits)):
             fits[i]["a"], fits[i]["b"], tilts[i] = _align_axes(fits[i]["a"], fits[i]["b"], tilts[i], tilts[i - 1])
-        off = float(np.mean([st["tilt_deg"] - t for st, t in zip(general, tilts)]))
+        off = float(np.mean([st["tilt_deg"] - t for st, t in zip(general, tilts[::every])]))
         for i, f_ in enumerate(fits):
             f_["a"], f_["b"], tilts[i] = _align_axes(f_["a"], f_["b"], tilts[i], tilts[i] + off)
             rows[i + 1] = rows[i + 1][:4] + (f_["a"], f_["b"]) + rows[i + 1][6:]
@@ -1385,6 +1391,7 @@ class SlicerGUI:
         self.allow_shrink = tk.BooleanVar(value=True)
         self.patient_fit = tk.BooleanVar(value=False)
         self.patient_general_csv = tk.StringVar()
+        self.patient_extra = tk.StringVar(value="1")
         self.loft_added_height = tk.StringVar(value="0")
 
         # Adapt mode options
@@ -1516,6 +1523,12 @@ class SlicerGUI:
                  "added height isn't used.",
             foreground="gray",
         ).grid(row=9, column=0, columnspan=3, sticky="w")
+        ttk.Label(self.superellipse_frame, text="Extra sections per gap:").grid(row=10, column=0, sticky="w")
+        ttk.Entry(self.superellipse_frame, textvariable=self.patient_extra, width=10).grid(
+            row=10, column=1, sticky="w")
+        ttk.Label(
+            self.superellipse_frame, text="With the general CSV. More follows the arm closer.", foreground="gray",
+        ).grid(row=10, column=2, sticky="w", padx=(6, 0))
 
         # --- Adapt mode fields ---
         self.adapt_frame = ttk.LabelFrame(frm, text="Adapt mode settings")
@@ -1677,6 +1690,15 @@ class SlicerGUI:
 
             patient = self.patient_fit.get()
             general_csv = self.patient_general_csv.get().strip() if patient else ""
+            extra_sections = 0
+            if general_csv:
+                try:
+                    extra_sections = int(self.patient_extra.get())
+                except ValueError:
+                    extra_sections = -1
+                if not 0 <= extra_sections <= 5:
+                    messagebox.showerror("Error", "Extra sections per gap must be a whole number from 0 to 5.")
+                    return
             if patient:
                 try:
                     loft_added_height = float(self.loft_added_height.get())
@@ -1767,7 +1789,7 @@ class SlicerGUI:
                         stl_path, station_percentages, axis=axis,
                         clearance_mm=clearance["clearance_mm"], mode=clearance["mode"],
                         allow_shrink=clearance["allow_shrink"], progress_callback=self.log,
-                        general_csv=general_csv or None,
+                        general_csv=general_csv or None, extra_sections=extra_sections,
                     )
                     stem = out_path[:-4] if out_path.lower().endswith(".csv") else out_path
                     write_csv(offs, stem + "_clearance.csv")

@@ -49,7 +49,9 @@ import(path : "onshape/std/common.fs", version : "3070.0");
 // nothing at influence 1. A row with "Lock" checked keeps its own size, centre,
 // tilt and exponent, but its height still follows the fit. "Adjust this
 // station" moves one side at a time on top of the fit, for pressure points;
-// the manual per-station offsets are left out. Per-station offsets are added on top of the fit.
+// the manual per-station offsets are left out. Rows of the second file that
+// fall between the table's stations become extra loft sections with ids of
+// their own, so a closer fit doesn't change the table's curves. Per-station offsets are added on top of the fit.
 
 // MANUAL first, so features made before this option keep working as they did.
 export enum SculptingMode
@@ -201,6 +203,38 @@ function alignToTilt(row is map, tilt is ValueWithUnits) returns map
     {
         out.a = row.b;
         out.b = row.a;
+    }
+    return out;
+}
+
+function sectionPoints(section is map, totalPoints is number) returns array
+{
+    var points = [];
+    for (var k = 0; k < totalPoints; k += 1)
+    {
+        const t = (k * (360 / totalPoints)) * degree;
+        const cosT = cos(t);
+        const sinT = sin(t);
+
+        const xLocal = signReal(cosT) * powReal(abs(cosT), 2 / section.n) * section.a;
+        const yLocal = signReal(sinT) * powReal(abs(sinT), 2 / section.n) * section.b;
+
+        const xWorld = section.cx + xLocal * cos(section.tilt) - yLocal * sin(section.tilt);
+        const yWorld = section.cy + xLocal * sin(section.tilt) + yLocal * cos(section.tilt);
+
+        points = append(points, vector(xWorld, yWorld, section.z));
+    }
+    return append(points, points[0]); // close the loop
+}
+
+// The fit at a point between two stations, plus what the stations either side
+// differ from the fit by (locks, adjustments, influence), blended.
+function sectionBetween(fit is map, below is map, belowFit is map, above is map, aboveFit is map, w is number) returns map
+{
+    var out = {};
+    for (var key in ["z", "cx", "cy", "a", "b", "tilt", "n"])
+    {
+        out[key] = fit[key] + mix(below[key] - belowFit[key], above[key] - aboveFit[key], w);
     }
     return out;
 }
@@ -518,6 +552,7 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
             }
         }
 
+        var sections = [];
         for (var i = 0; i < stationCount; i += 1)
         {
             const station = definition.stations[i];
@@ -573,27 +608,11 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
                 reportFeatureWarning(context, id, "Station " ~ (i + 1) ~ " has a zero or negative semi-axis after offsets.");
             }
 
-            var worldPoints = [];
-
-            for (var k = 0; k < totalPoints; k += 1)
-            {
-                const t = (k * (360 / totalPoints)) * degree;
-                const cosT = cos(t);
-                const sinT = sin(t);
-
-                const xLocal = signReal(cosT) * powReal(abs(cosT), 2 / n) * a;
-                const yLocal = signReal(sinT) * powReal(abs(sinT), 2 / n) * b;
-
-                const xWorld = cx + xLocal * cos(tilt) - yLocal * sin(tilt);
-                const yWorld = cy + xLocal * sin(tilt) + yLocal * cos(tilt);
-
-                worldPoints = append(worldPoints, vector(xWorld, yWorld, finalZ));
-            }
-
-            worldPoints = append(worldPoints, worldPoints[0]); // close the loop
+            const section = { "z" : finalZ, "cx" : cx, "cy" : cy, "a" : a, "b" : b, "tilt" : tilt, "n" : n };
+            sections = append(sections, section);
 
             opFitSpline(context, id + ("stationCurve" ~ i), {
-                "points" : worldPoints
+                "points" : sectionPoints(section, totalPoints)
             });
 
             profiles = append(profiles, qCreatedBy(id + ("stationCurve" ~ i), EntityType.EDGE));
@@ -637,6 +656,40 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
             }
         }
 
+        // Extra sections from the fit CSV, in loft order between the stations.
+        var extraCurves = [];
+        if (useFit)
+        {
+            const last = size(fitRows) - 1;
+            var ordered = [];
+            for (var i = 0; i < stationCount; i += 1)
+            {
+                ordered = append(ordered, profiles[i]);
+                if (i == stationCount - 1)
+                {
+                    break;
+                }
+                const from = (stationZs[i] - stationZs[0]) / tableLength;
+                const to = (stationZs[i + 1] - stationZs[0]) / tableLength;
+                for (var r = 1; r < last; r += 1)
+                {
+                    const along = (fitRows[r].z - fitRows[0].z) / (fitRows[last].z - fitRows[0].z);
+                    // Rows this close to a station are that station.
+                    if (along < from + 0.02 || along > to - 0.02)
+                    {
+                        continue;
+                    }
+                    const extra = sectionBetween(fitAt(fitRows, along), sections[i], fitAt(fitRows, from),
+                            sections[i + 1], fitAt(fitRows, to), (along - from) / (to - from));
+                    const curveId = id + ("fitCurve" ~ r);
+                    opFitSpline(context, curveId, { "points" : sectionPoints(extra, totalPoints) });
+                    ordered = append(ordered, qCreatedBy(curveId, EntityType.EDGE));
+                    extraCurves = append(extraCurves, qCreatedBy(curveId, EntityType.BODY));
+                }
+            }
+            profiles = ordered;
+        }
+
         if (definition.outputType == LoftOutputType.SURFACE_ONLY)
         {
             opLoft(context, id + "loft1", {
@@ -648,6 +701,13 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
         {
             opLoft(context, id + "loft1", {
                 "profileSubqueries" : profiles
+            });
+        }
+
+        if (size(extraCurves) > 0 && definition.keepCurves && definition.outputType != LoftOutputType.NONE)
+        {
+            opDeleteBodies(context, id + "cleanupFitCurves", {
+                "entities" : qUnion(extraCurves)
             });
         }
 

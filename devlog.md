@@ -3188,6 +3188,10 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
 - Six stations (the general shell's) fit this arm loosely: at 2 mm clearance the median gap is 7.4 mm, 8 to 10 mm
   over the last third, against 4.1 mm with 11 stations. Each station has to grow until the stretch between them
   clears, so more sections tighten it, not a smaller clearance.
+- Patient fit adds sections between the general shell's stations (default 1 per gap). The loft runs through them as
+  extra curves with their own ids and deletes them after, the table's stations stay as they are. Median gap at
+  2 mm: 7.4 mm with none, 4.2 with 1, 4.0 with 2 or 3. Not yet checked in Onshape that the lofted face keeps its
+  references.
 - The roll search can't tell half a turn apart on that scan (0.08 mm per station on average), and logs a
   warning. Patient fit then keeps the scan's own side. Adapt keeps its old choice, because the side changes its
   sizes by up to 4.5 mm at the end stations.
