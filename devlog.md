@@ -3221,6 +3221,14 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   where the general shell never goes under 72 mm. The cutter now reaches 2.5 mm out and 2 mm past the measured wall.
   Sweep errors name the step and the tightest bend. The bend comes from the fit following the scan's rounded-off
   wrist end.
+- The BOA slot feature then built on Chloe's shell. Next one down, the EMG and haptic mount rows
+  (`socket-design/mount_rows.fs`), fails with "EMG rows, - side of the hub: no clear wall between 0 and 2 mm": the wall
+  curve it follows ends 2 mm from the hub. Cause open: the inner wall pick may have moved to the outside, or the hub
+  point is too far off the smaller shell (the window only counted as the hub's gap within 40 mm). The feature now
+  also takes the gap when the nearest wall point is at its edge, and prints the wall pieces, the hub's distance and
+  a wrong-side pick. Not run in Onshape yet.
+- Room for mounts: round the inside Chloe's 2 mm shell is 178, 158 and 142 mm at 38, 56 and 74 mm up, the general shell
+  268, 257 and 241 at the same share of the length.
 - The roll search can't tell half a turn apart on that scan (0.08 mm per station on average), and logs a
   warning. Patient fit then keeps the scan's own side. Adapt keeps its old choice, because the side changes its
   sizes by up to 4.5 mm at the end stations.
