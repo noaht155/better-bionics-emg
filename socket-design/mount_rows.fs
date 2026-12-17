@@ -1317,7 +1317,8 @@ function sectionPieces(context is Context, sh is map, opId is Id, pl is Plane, r
         const c = closestToAxisLineD(chains[ci], cumc, sh.H, nrm);
         if (best == undefined || c.dist < best.dist)
         {
-            best = { "ci" : ci, "s" : c.s, "dist" : c.dist, "toEnd" : min(c.s, len - c.s) };
+            const closed = norm(chains[ci][0] - chains[ci][size(chains[ci]) - 1]) < 2e-5;
+            best = { "ci" : ci, "s" : c.s, "dist" : c.dist, "toEnd" : closed ? inf : min(c.s, len - c.s) };
         }
     }
     const overGap = gapBest != undefined && (gapBest.d < 0.04 || best.toEnd < 0.005);
