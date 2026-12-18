@@ -9,6 +9,7 @@ command says how many it uses.
 
     python onshape_api.py inspect <part studio URL>          # 2 calls
     python onshape_api.py push-fs <part studio URL> a.fs ...  # about 20 calls
+    python onshape_api.py push-fs --no-version <part studio URL> a.fs ...
 
 push-fs saves a version first (the next V number), so any change can be undone from
 Onshape's version history. It finds each Feature Studio by the feature name in
@@ -93,7 +94,7 @@ def feature_names(code):
     return set(re.findall(r'"Feature Type Name"\s*:\s*"([^"]*)"', code))
 
 
-def push_feature_scripts(url, paths):
+def push_feature_scripts(url, paths, version=True):
     did, wid, eid = parse_url(url)
     files = {}
     for path in paths:
@@ -104,8 +105,8 @@ def push_feature_scripts(url, paths):
             raise SystemExit(f"{path} has no Feature Type Name, can't tell which Feature Studio it belongs in.")
         files[path] = (code, names)
     api = Onshape()
-    name = save_version(api, did, wid)
-    print(f"Saved version {name}.")
+    if version:
+        print(f"Saved version {save_version(api, did, wid)}.")
     studios = [e for e in api.request("GET", f"/documents/d/{did}/w/{wid}/elements")
                if e["elementType"] == "FEATURESTUDIO"]
     current = {}
@@ -141,6 +142,9 @@ if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "inspect":
         inspect(sys.argv[2])
     elif len(sys.argv) >= 4 and sys.argv[1] == "push-fs":
-        push_feature_scripts(sys.argv[2], sys.argv[3:])
+        args = sys.argv[2:]
+        keep = "--no-version" not in args
+        args = [a for a in args if a != "--no-version"]
+        push_feature_scripts(args[0], args[1:], version=keep)
     else:
         print(__doc__)

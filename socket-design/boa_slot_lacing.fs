@@ -124,6 +124,59 @@ function nearestSurface(context is Context, faces is Query, p is Vector, signHin
     return { "point" : s.point, "normal" : n, "face" : face };
 }
 
+// How a face sits on the shell, from its normal at the point nearest the shell's
+// middle: over 0 faces away from the socket axis (outer wall), under 0 towards it
+// (inner wall), 0 for an end face. A rebuilt shell can move a face pick, this can't.
+function wallSide(context is Context, face is Query, centre is Vector, axis is Vector) returns number
+{
+    const d = evDistance(context, { "side0" : face, "side1" : centre });
+    const tp = evFaceTangentPlane(context, { "face" : face, "parameter" : d.sides[0].parameter });
+    var out = tp.origin - centre;
+    out = out - axis * dot(out, axis);
+    if (norm(out) < 1e-6 * meter || abs(dot(tp.normal, axis)) > 0.7)
+    {
+        return 0;
+    }
+    return dot(tp.normal, normalize(out));
+}
+
+// Whether every picked face is the shell's inner (or outer) side wall.
+function pickedWall(context is Context, faces is Query, shell is Query, axis is Vector, inner is boolean) returns boolean
+{
+    const centre = evApproximateCentroid(context, { "entities" : shell });
+    for (var f in evaluateQuery(context, faces))
+    {
+        const side = wallSide(context, f, centre, axis);
+        if (inner ? side > -0.5 : side < 0.5)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The shell's inner (or outer) side wall: its biggest face on that side, and the
+// faces that carry on from it smoothly.
+function sideWall(context is Context, shell is Query, axis is Vector, inner is boolean) returns Query
+{
+    const centre = evApproximateCentroid(context, { "entities" : shell });
+    var sized = [];
+    for (var f in evaluateQuery(context, qOwnedByBody(shell, EntityType.FACE)))
+    {
+        sized = append(sized, { "face" : f, "area" : evArea(context, { "entities" : f }) });
+    }
+    sized = sort(sized, function(a, b) { return (b.area - a.area) / meter ^ 2; });
+    for (var k = 0; k < min(size(sized), 20); k += 1)
+    {
+        const side = wallSide(context, sized[k].face, centre, axis);
+        if (inner ? side < -0.5 : side > 0.5)
+        {
+            return qUnion([sized[k].face, qTangentConnectedFaces(sized[k].face)]);
+        }
+    }
+    throw regenError("Couldn't find the shell's " ~ (inner ? "inner" : "outer") ~ " wall.");
+}
+
 // Whether the picked faces run along the guide. After the shell is rebuilt a
 // pick can end up on an end face, which pulls every surface point onto it.
 function facesFollowGuide(context is Context, faces is Query, guideEdge is Query) returns boolean
@@ -646,7 +699,7 @@ export const boaSlotLacing = defineFeature(function(context is Context, id is Id
         annotation { "Name" : "Shell body", "Filter" : EntityType.BODY && BodyType.SOLID, "MaxNumberOfPicks" : 1 }
         definition.shell is Query;
 
-        annotation { "Name" : "Outer wall face(s) (optional, recommended)", "Filter" : EntityType.FACE && BodyType.SOLID }
+        annotation { "Name" : "Outer wall face(s) (optional, found automatically when empty)", "Filter" : EntityType.FACE && BodyType.SOLID }
         definition.outerFaces is Query;
 
         annotation { "Name" : "Guide points (spline through these, sorted by Z)", "Filter" : EntityType.VERTEX }
@@ -805,13 +858,17 @@ export const boaSlotLacing = defineFeature(function(context is Context, id is Id
         const guideEdge = qCreatedBy(id + "guide", EntityType.EDGE);
         const guide = { "edge" : guideEdge, "length" : evLength(context, { "entities" : guideEdge }) };
 
-        if (surf.picked && !facesFollowGuide(context, surf.faces, guideEdge))
+        const along = normalize(guidePts[size(guidePts) - 1] - guidePts[0]);
+        if (!surf.picked || !facesFollowGuide(context, surf.faces, guideEdge) || !pickedWall(context, surf.faces, shell, along, false))
         {
-            surf.picked = false;
-            surf.faces = qOwnedByBody(shell, EntityType.FACE);
-            const pickMessage = "The picked outer wall face is an end face, not the wall, so the wall was found automatically. Re-pick it to clear this.";
-            println(pickMessage);
-            reportFeatureWarning(context, id, pickMessage);
+            if (surf.picked)
+            {
+                const pickMessage = "The picked outer wall face isn't the outer wall (a rebuild can move it), so the wall was found automatically. Clear or re-pick it to remove this.";
+                println(pickMessage);
+                reportFeatureWarning(context, id, pickMessage);
+            }
+            surf.faces = sideWall(context, shell, along, false);
+            surf.picked = true;
         }
 
         const halfW = definition.slotWidth / 2;

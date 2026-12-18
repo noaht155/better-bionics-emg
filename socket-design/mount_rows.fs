@@ -209,11 +209,64 @@ export enum SlotPattern
     SET_B
 }
 
+// How a face sits on the shell, from its normal at the point nearest the shell's
+// middle: over 0 faces away from the socket axis (outer wall), under 0 towards it
+// (inner wall), 0 for an end face. A rebuilt shell can move a face pick, this can't.
+function wallSide(context is Context, face is Query, centre is Vector, axis is Vector) returns number
+{
+    const d = evDistance(context, { "side0" : face, "side1" : centre });
+    const tp = evFaceTangentPlane(context, { "face" : face, "parameter" : d.sides[0].parameter });
+    var out = tp.origin - centre;
+    out = out - axis * dot(out, axis);
+    if (norm(out) < 1e-6 * meter || abs(dot(tp.normal, axis)) > 0.7)
+    {
+        return 0;
+    }
+    return dot(tp.normal, normalize(out));
+}
+
+// Whether every picked face is the shell's inner (or outer) side wall.
+function pickedWall(context is Context, faces is Query, shell is Query, axis is Vector, inner is boolean) returns boolean
+{
+    const centre = evApproximateCentroid(context, { "entities" : shell });
+    for (var f in evaluateQuery(context, faces))
+    {
+        const side = wallSide(context, f, centre, axis);
+        if (inner ? side > -0.5 : side < 0.5)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The shell's inner (or outer) side wall: its biggest face on that side, and the
+// faces that carry on from it smoothly.
+function sideWall(context is Context, shell is Query, axis is Vector, inner is boolean) returns Query
+{
+    const centre = evApproximateCentroid(context, { "entities" : shell });
+    var sized = [];
+    for (var f in evaluateQuery(context, qOwnedByBody(shell, EntityType.FACE)))
+    {
+        sized = append(sized, { "face" : f, "area" : evArea(context, { "entities" : f }) });
+    }
+    sized = sort(sized, function(a, b) { return (b.area - a.area) / meter ^ 2; });
+    for (var k = 0; k < min(size(sized), 20); k += 1)
+    {
+        const side = wallSide(context, sized[k].face, centre, axis);
+        if (inner ? side < -0.5 : side > 0.5)
+        {
+            return qUnion([sized[k].face, qTangentConnectedFaces(sized[k].face)]);
+        }
+    }
+    throw regenError("Couldn't find the shell's " ~ (inner ? "inner" : "outer") ~ " wall.");
+}
+
 annotation { "Feature Type Name" : "Mount rows around hub" }
 export const mountRowsAroundHub = defineFeature(function(context is Context, id is Id, definition is map)
     precondition
     {
-        annotation { "Name" : "Inner wall face(s)", "Filter" : EntityType.FACE && BodyType.SOLID }
+        annotation { "Name" : "Inner wall face(s) (a pick moved by a rebuild is corrected)", "Filter" : EntityType.FACE && BodyType.SOLID }
         definition.wallFaces is Query;
 
         annotation { "Name" : "Include faces that continue the wall smoothly (tangent)", "Default" : true }
@@ -606,14 +659,14 @@ export const mountRowsAroundHub = defineFeature(function(context is Context, id 
         // The whole smooth inner wall: the picked face(s) plus every face that meets
         // them tangentially (a seam or split doesn't matter). Window sides, hub pods
         // and holes meet the wall at a sharp edge, so they stay out.
-        const wall = definition.extendWall ?
+        var wall = definition.extendWall ?
             qUnion([definition.wallFaces, qTangentConnectedFaces(definition.wallFaces)]) : definition.wallFaces;
         if (size(evaluateQuery(context, wall)) == 0)
         {
             throw regenError("Select the inner wall face.", ["wallFaces"]);
         }
         const shell = qOwnerBody(wall);
-        const wallList = evaluateQuery(context, wall);
+        var wallList = evaluateQuery(context, wall);
         const sgn = definition.flipSide ? -1 : 1;
         const debug = definition.debug;
         // The three rows, bottom to top: haptic, EMG A, EMG B (stacked on A).
@@ -768,6 +821,14 @@ export const mountRowsAroundHub = defineFeature(function(context is Context, id 
             throw regenError("The bottom and top bounds are too far from parallel.", usePlanes ? ["topPlane"] : ["topBound"]);
         }
         const axisG = nB;
+        if (!pickedWall(context, definition.wallFaces, shell, axisG, true))
+        {
+            wall = sideWall(context, shell, axisG, true);
+            wallList = evaluateQuery(context, wall);
+            const pickMessage = "The picked face isn't the inner wall (a rebuild can move it), so the inner wall was found automatically. Re-pick it to remove this.";
+            println(pickMessage);
+            reportFeatureWarning(context, id, pickMessage);
+        }
         const nInH = wallPoint(context, wall, H).normal * sgn;
         const upH = axisG - nInH * dot(axisG, nInH);
         if (norm(upH) < 1e-9)

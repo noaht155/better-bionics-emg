@@ -3283,6 +3283,14 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   then replaces each Feature Studio's code by feature name: BOA slot and mount rows brought up to the repo, liner
   split added as a new Feature Studio, loft already current. All 72 features in "general shell" build afterwards,
   mount rows included (it failed on 2026-12-17). 31 API calls used so far.
+- Face picks moved by a rebuild (BOA's outer wall onto the top face, likely mount rows' inner wall too): an attribute
+  set on the loft surface doesn't survive Thicken (tested on a cylinder through the API), so labels can't fix it.
+  BOA and mount rows now check each picked face against the socket axis (normal away from it: outer wall, towards
+  it: inner wall, along it: end face) and, if the pick fails or is empty (BOA), take the shell's biggest face on
+  the right side plus the faces that carry on from it smoothly, with a warning. On the "noah fit test" branch: inner
+  wall 1 face (36,000 mm2), outer 195 faces, a flat face rejected; all features build. Liner split only picks
+  bodies, unchanged. A ray across the cavity was tried first as the inner/outer test: it went out through the hub
+  window.
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 
