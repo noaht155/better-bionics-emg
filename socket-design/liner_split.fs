@@ -134,7 +134,8 @@ function filletWithFallback(context is Context, filletId is Id, edges is Query, 
 {
     if (size(evaluateQuery(context, edges)) == 0)
     {
-        return "No arm-side edges found to round on the " ~ label ~ ".";
+        // A liner with no arm hole has nothing to round, which is fine.
+        return "";
     }
     var ok = false;
     try silent
