@@ -1274,21 +1274,6 @@ def patient_in_loft_frame(mesh, axis_idx, roll_deg):
     return trimesh.Trimesh(np.column_stack([xy, z]), mesh.faces[:, ::-1] if flipped else mesh.faces, process=False)
 
 
-def _shape_gaps(shape, pts):
-    """Gaps between pts (slices x points x 2) and one superellipse per slice
-    (slices x cx, cy, a, b, tilt deg, n), square to the wall: the gap along the
-    line from the centre reads too large where the wall runs at an angle."""
-    cx, cy, a, b, t, n = [shape[:, i:i + 1] for i in range(6)]
-    th = np.radians(t)
-    dx, dy = pts[:, :, 0] - cx, pts[:, :, 1] - cy
-    x = np.abs(dx * np.cos(th) + dy * np.sin(th)) + 1e-9
-    y = np.abs(-dx * np.sin(th) + dy * np.cos(th)) + 1e-9
-    r = np.hypot(x, y)
-    nx, ny = (x / a) ** (n - 1) / a, (y / b) ** (n - 1) / b
-    square = (nx * x + ny * y) / (np.hypot(nx, ny) * r)
-    return (r / ((x / a) ** n + (y / b) ** n) ** (1.0 / n) - r) * square
-
-
 def _blend_weights(z, heights):
     """How much each station counts at each height (heights x stations), for two
     guesses at how the loft runs between stations: a spline through all of them
@@ -1301,14 +1286,9 @@ def _blend_weights(z, heights):
     return [CubicHermiteSpline(z, one, np.gradient(one, z, axis=0))(heights), CubicSpline(z, one)(heights)]
 
 
-def _blends(z, stations, heights):
-    return [w @ stations for w in _blend_weights(z, heights)]
-
-
 class _ScanSlices:
-    """Points the shell has to clear and points its average gap is taken over,
-    per height. The rounded-off ends of the scan have to be cleared but don't
-    count in the average: no shell hugs a cap."""
+    """Points round the scan per height, and which of them sit on the limb's
+    side (not on a rounded-off end)."""
 
     def __init__(self, mesh, step):
         from scipy.spatial import cKDTree
@@ -1331,182 +1311,414 @@ class _ScanSlices:
             skin.append(np.r_[np.zeros(len(edge), bool), ok])
         self.heights, self.pts, self.skin = np.array(heights), np.array(pts), np.array(skin)
 
-    def between(self, lo, hi):
-        k = (self.heights >= lo) & (self.heights <= hi)
-        return self.heights[k], self.pts[k], self.skin[k]
+
+def _smoothstep(x):
+    x = np.clip(x, 0.0, 1.0)
+    return x * x * (3 - 2 * x)
 
 
-def tighten_stations(z, start, slices, target_mm, also_clear=(), max_weight=0.3, iterations=30):
-    """Moves, turns, sizes and rounds all stations together for the smallest
-    average (and largest) gap, with every point of the scan at least target_mm
-    inside. Repeats a linear program around the current stations. z: heights,
-    start: stations x (cx, cy, a, b, tilt deg, n). slices: every 2 mm, plus the
-    ones at the heights in also_clear."""
+def _angle_round(points, centre):
+    d = points - centre
+    return np.degrees(np.arctan2(d[..., 1], d[..., 0])) % 360
+
+
+def pressure_spots(scan, min_mm=0.9, skip_mm=20.0, reach_mm=15.0, half_deg=15.0):
+    """Bony spots on a scan in the loft's frame, to relieve. Each 1 mm slice gets
+    its own superellipse; bone shows where the limb stands out of it by more than
+    min_mm, smoothed over a few mm. Bumps in the bottom skip_mm are the scan's cut edge.
+    Returns (zones, (heights, angles, bumps)). A zone is (z from, z to, angle,
+    half width), angles in degrees from +x towards +y round the scan's centreline."""
+    from scipy.ndimage import gaussian_filter, maximum_filter
+    tip = scan.bounds[1][2]
+    line = scan_centreline(scan, 2)
+    heights, angles = np.arange(2.0, tip - 1.0, 1.0), np.arange(0.0, 360.0, 2.0)
+    bumps = np.full((len(heights), len(angles)), np.nan)
+    prev = (None, None)
+    for i, z in enumerate(heights):
+        loops = section_world_loops(scan, 2, z)
+        if not loops:
+            continue
+        p = _densify_loop(loops[0])
+        f = fit_superellipse(p, *prev)
+        prev = (f["theta_deg"], (f["a"], f["b"]))
+        th = np.radians(f["theta_deg"])
+        d = p - (f["cx"], f["cy"])
+        x = np.abs(d[:, 0] * np.cos(th) + d[:, 1] * np.sin(th)) + 1e-9
+        y = np.abs(-d[:, 0] * np.sin(th) + d[:, 1] * np.cos(th)) + 1e-9
+        r = np.hypot(x, y)
+        out = r - r / ((x / f["a"]) ** f["n"] + (y / f["b"]) ** f["n"]) ** (1 / f["n"])
+        a = _angle_round(p, line(z))
+        order = np.argsort(a)
+        bumps[i] = np.interp(angles, a[order], out[order], period=360)
+    whole = ~np.isnan(bumps).any(axis=1)
+    heights, bumps = heights[whole], bumps[whole]
+    bumps = gaussian_filter(bumps, (3, 3), mode=("nearest", "wrap"))
+    peak = (bumps == maximum_filter(bumps, size=(15, 9), mode=("nearest", "wrap"))) & (bumps > min_mm)
+    peak &= (heights > skip_mm)[:, None]
+    zones = []
+    for i, j in sorted(zip(*np.nonzero(peak)), key=lambda ij: -bumps[ij]):
+        z, a = heights[i], angles[j]
+        lo, hi = max(z - reach_mm, skip_mm), min(z + reach_mm, tip)
+        for k, (zl, zh, za, w) in enumerate(zones):
+            if abs((a - za + 180) % 360 - 180) < 25 and lo <= zh and hi >= zl:
+                zones[k] = (min(zl, lo), max(zh, hi), za, w)
+                break
+        else:
+            zones.append((lo, hi, a, half_deg))
+    zones = [tuple(round(float(v), 1) for v in zn) for zn in sorted(zones)]
+    return zones, (heights, angles, bumps)
+
+
+def zones_text(zones):
+    return "; ".join(f"{lo:g}-{hi:g}@{a:g}±{w:g}" for lo, hi, a, w in zones) or "none"
+
+
+def parse_zones(text):
+    """'auto', 'none', or zones like '146-176@78±15; 35-65@346' (z from-to @ angle
+    ± half width in degrees, 15 if left out; +- works for ±). Returns "auto" or a list."""
+    import re
+    text = text.strip().lower()
+    if text in ("", "auto"):
+        return "auto"
+    if text == "none":
+        return []
+    zones = []
+    for part in filter(None, (p.strip() for p in text.split(";"))):
+        m = re.fullmatch(r"(-?[\d.]+)\s*-\s*(-?[\d.]+)\s*@\s*(-?[\d.]+)\s*(?:(?:±|\+-|\+/-)\s*([\d.]+))?", part)
+        if not m:
+            raise ValueError(f"Can't read relief zone '{part}': write it as from-to@angle±width, e.g. 146-176@78±15.")
+        lo, hi, a = float(m[1]), float(m[2]), float(m[3]) % 360
+        if hi <= lo:
+            raise ValueError(f"Relief zone '{part}' ends below where it starts.")
+        zones.append((lo, hi, a, float(m[4]) if m[4] else 15.0))
+    return zones
+
+
+def ease_scan(scan, zones, liner_mm, pocket_mm=1.0, cushion_mm=1.5, end_mm=8.0, end_pocket_mm=1.0,
+              end_cushion_mm=2.0, squeeze_mm=0.5, opening_mm=25.0):
+    """The liner's inside: the scan moved out by pocket_mm over the zones and the last
+    end_mm of the limb (bone and the residual end shouldn't bear load) and in by
+    squeeze_mm over soft tissue, which carries the load instead. The squeeze fades out
+    towards the opening at the elbow.
+    Also returns the liner thickness each vertex should get: liner_mm, plus
+    cushion_mm over the zones and end_cushion_mm over the end."""
+    v = scan.vertices
+    tip = scan.bounds[1][2]
+    angle = _angle_round(v[:, :2], scan_centreline(scan, 2)(v[:, 2]))
+    bone = np.zeros(len(v))
+    for lo, hi, a, w in zones:
+        along = np.minimum(v[:, 2] - lo, hi - v[:, 2])
+        round_ = w - np.abs((angle - a + 180) % 360 - 180)
+        bone = np.maximum(bone, _smoothstep(along / 8.0 + 0.5) * _smoothstep(round_ / 12.0 + 0.5))
+    end = _smoothstep((v[:, 2] - (tip - end_mm)) / end_mm)
+    soft = (1 - np.maximum(bone, end)) * _smoothstep((v[:, 2] - opening_mm) / 10.0)
+    eased = scan.copy()
+    eased.vertices = v + scan.vertex_normals * (pocket_mm * bone + end_pocket_mm * end - squeeze_mm * soft)[:, None]
+    return eased, liner_mm + np.maximum(cushion_mm * bone, end_cushion_mm * end)
+
+
+LOFT_POINTS = 120
+
+
+def _section_points(st, m=LOFT_POINTS):
+    """Points round one section where the loft feature puts them (sectionPoints):
+    even steps of the superellipse's own angle, so point k of one section lofts
+    to point k of the next."""
+    cx, cy, a, b, tilt, n = st
+    t = 2 * np.pi * np.arange(m) / m
+    x = np.sign(np.cos(t)) * np.abs(np.cos(t)) ** (2 / n) * a
+    y = np.sign(np.sin(t)) * np.abs(np.sin(t)) ** (2 / n) * b
+    c, s = np.cos(np.radians(tilt)), np.sin(np.radians(tilt))
+    return np.column_stack([cx + x * c - y * s, cy + x * s + y * c])
+
+
+def _ring_points(rows, heights, m=96):
+    """The arm loft from arm_outlines rows, sampled at heights (heights x m x 2)."""
+    from scipy.interpolate import CubicSpline
+    a = np.array(rows[1:], dtype=float)
+    p = a[:, 1:].reshape(len(a), -1, 2)
+    k = p.shape[1]
+    ring = CubicSpline(np.arange(k + 1), np.concatenate([p, p[:, :1]], axis=1), axis=1,
+                       bc_type="periodic")(np.arange(m) * k / m)
+    return CubicSpline(a[:, 0], ring, axis=0)(heights)
+
+
+def _loft_gaps(shell, pts, heights):
+    """Gap from each of pts (heights x points x 2) out to the lofted shell (heights x
+    LOFT_POINTS x 2), square to the wall. Also returns, per point, the shell point
+    it meets, the wall's outward normal there and the lean factor along the arm,
+    for the optimiser's slopes."""
+    c = shell.mean(axis=1, keepdims=True)
+    q, p = shell - c, pts - c
+    wall_a, wall_r = np.arctan2(q[..., 1], q[..., 0]), np.hypot(q[..., 0], q[..., 1])
+    pa, pr = np.arctan2(p[..., 1], p[..., 0]), np.hypot(p[..., 0], p[..., 1])
+    m = shell.shape[1]
+    reach = np.empty(pa.shape)
+    hit = np.empty(pa.shape, int)
+    normal = np.empty(pa.shape + (2,))
+    for i in range(len(heights)):
+        order = np.argsort(wall_a[i])
+        reach[i] = np.interp(pa[i], wall_a[i][order], wall_r[i][order], period=2 * np.pi)
+        hit[i] = order[np.searchsorted(wall_a[i][order], pa[i]) % m]
+        along = shell[i][(hit[i] + 1) % m] - shell[i][(hit[i] - 1) % m]
+        normal[i] = np.column_stack([along[:, 1], -along[:, 0]]) / np.hypot(along[:, 0], along[:, 1])[:, None]
+    out = p / pr[..., None]
+    facing = (normal * out).sum(axis=-1)
+    normal *= np.sign(facing)[..., None]
+    lean = 1 / np.sqrt(1 + np.gradient(reach, heights, axis=0) ** 2)
+    return (reach - pr) * np.abs(facing) * lean, hit, normal, lean
+
+
+def _fit_shell(z, start, fixed, pts, heights, target, margin_mm, bend_mm, smooth=0.005, iterations=80, log=None):
+    """Moves, turns, sizes and rounds every free station together for the thinnest
+    liner on average, with the liner at least target + margin_mm thick at every
+    point of pts with both loft blends, and the shell bending no tighter than
+    bend_mm between sections. Linear programs around the current stations; the
+    thickness and bend limits are soft (heavily weighted) so a start that's too tight
+    still moves. fixed: station indices to leave as they are."""
     from scipy.optimize import linprog
-    from scipy.sparse import csr_matrix
-    heights, pts, skin = slices.between(z[0], z[-1])
-    every = np.isclose(heights % 2.0, 0.5)
-    use = every | np.isin(heights, also_clear)
-    heights, pts, skin = heights[use], pts[use], skin[use] & every[use][:, None]
-    k, nv = len(z), 6 * len(z)
-    weights = np.vstack(_blend_weights(z, heights))
-    times = len(weights) // len(heights)
-    pts, count = np.tile(pts, (times, 1, 1)), np.tile(skin, (times, 1)).ravel()
-
-    def gaps(st):
-        return _shape_gaps(weights @ st, pts).ravel()
-
-    def slopes(st, g):
-        # change of every gap per step of every station parameter
-        shape, per = weights @ st, pts.shape[1]
-        out = np.empty((g.size, k, 6))
-        for c in range(6):
-            moved = shape.copy()
-            moved[:, c] += 1e-4 * STEP[c]
-            d = (_shape_gaps(moved, pts).ravel() - g) / 1e-4
-            out[:, :, c] = d[:, None] * np.repeat(weights, per, axis=0)
-        return out.reshape(g.size, nv)
-
-    # Small penalties for a smooth shell: no kinks from station to station, and
-    # an end station on a rounded-off cap carries on straight from its neighbour.
-    capped = [i for i, j in ((0, 1), (k - 1, k - 2)) if skin[np.abs(heights - z[i]) <= 2].mean() < 0.5 * RING_SHARE]
-    bends = []
+    from scipy.sparse import csr_matrix, hstack, identity, vstack
+    k = len(z)
+    free = [i for i in range(k) if i not in fixed]
+    nf, m = len(free), LOFT_POINTS
+    weights = _blend_weights(z, heights)
+    need = target + margin_mm
+    # second difference along the arm, for uneven spacing
+    bend = np.zeros((k - 2, k))
     for i in range(1, k - 1):
         lo, hi = z[i] - z[i - 1], z[i + 1] - z[i]
-        for c in range(6):
-            row = np.zeros(nv)
-            row[[6 * (i - 1) + c, 6 * i + c, 6 * (i + 1) + c]] = hi / (lo + hi), -1, lo / (lo + hi)
-            bends.append(row * 1.2 / (lo + hi))
-    for i in capped:
-        j = 1 if i == 0 else k - 2
-        for c in range(6):
-            row = np.zeros(nv)
-            row[[6 * i + c, 6 * j + c]] = 1, -1
-            bends.append(row * 3.0)
-    bends = np.array(bends).reshape(-1, nv) / k
+        bend[i - 1, i - 1:i + 2] = 2 / (lo * (lo + hi)), -2 / (lo * hi), 2 / (hi * (lo + hi))
+    curl = 1.0 / bend_mm
 
-    def cost(st, g):
-        return (g[count].mean() + max_weight * g[count].max() + np.abs(bends @ (st / STEP).ravel()).sum()
-                + 5 * np.maximum(target_mm - g, 0).max())
+    def evaluate(st):
+        sec = np.array([_section_points(s) for s in st])
+        found = [_loft_gaps(np.einsum("hk,kmd->hmd", w, sec), pts, heights) for w in weights]
+        tight = np.min([f[0] for f in found], axis=0)
+        over = np.maximum(np.abs(np.einsum("jk,kmd->jmd", bend, sec)).max(axis=(1, 2)) - curl, 0)
+        wiggle = np.abs(np.diff(st, 2, axis=0) / STEP).sum()
+        return found, sec, found[0][0].mean() + smooth * wiggle + 50 * over.sum(), max(0.0, (need - tight).max())
 
+    def slopes(st, sec):
+        out = np.empty((k, 6, m, 2))
+        for i in free:
+            for c in range(6):
+                s = st[i].copy()
+                s[c] += 1e-4 * STEP[c]
+                out[i, c] = (_section_points(s) - sec[i]) / 1e-4
+        return out[free]
+
+    # Grow the start to within 1 mm: the steps are linear, and over a domed end they
+    # can't climb out of a deeper shortfall (a wider section also steepens the roof).
     st = start.copy()
-    st[:, 5] = st[:, 5].clip(*EXPONENT_RANGE)
-    g, reach, nb = gaps(st), 1.0, len(bends)
-    for _ in range(iterations):
-        jac = slopes(st, g)
-        tight = g < target_mm + 3 * reach + 1
-        wide = count & (g > g[count].max() - 6 * reach - 1)
-        bent = bends @ (st / STEP).ravel()
-        nt, nw = tight.sum(), wide.sum()
-        # unknowns: the step, the largest gap, the worst shortfall, the bends
-        a_ub = np.vstack([
-            np.hstack([-jac[tight], np.zeros((nt, 1)), -np.ones((nt, 1)), np.zeros((nt, nb))]),
-            np.hstack([jac[wide], -np.ones((nw, 1)), np.zeros((nw, 1 + nb))]),
-            np.hstack([bends, np.zeros((nb, 2)), -np.eye(nb)]),
-            np.hstack([-bends, np.zeros((nb, 2)), -np.eye(nb)])])
-        b_ub = np.concatenate([g[tight] - target_mm, -g[wide], -bent, bent])
-        lo, hi = np.full((k, 6), -reach), np.full((k, 6), reach)
-        lo[:, 5] = np.maximum(lo[:, 5], (EXPONENT_RANGE[0] - st[:, 5]) / STEP[5])
-        hi[:, 5] = np.minimum(hi[:, 5], (EXPONENT_RANGE[1] - st[:, 5]) / STEP[5])
-        sol = linprog(np.concatenate([jac[count].mean(axis=0), [max_weight, 5.0], np.ones(nb)]), A_ub=csr_matrix(a_ub), b_ub=b_ub,
-                      bounds=list(zip(lo.ravel(), hi.ravel())) + [(0, None)] * (2 + nb), method="highs")
+    for _ in range(30):
+        found, sec, score, short = evaluate(st)
+        if short <= 1.0:
+            break
+        worst = (need - np.min([f[0] for f in found], axis=0)).max(axis=1)
+        for i in free:
+            band = (heights >= z[max(i - 1, 0)]) & (heights <= z[min(i + 1, k - 1)])
+            if band.any() and worst[band].max() > 1.0:
+                st[i, 2:4] += worst[band].max() - 0.75
+    reach = 1.0
+    for step in range(iterations):
+        d = slopes(st, sec)
+        rows, gap_now = [], []
+        for w, (g, hit, normal, lean) in zip(weights, found):
+            pick = g < need + 3 * reach + 1
+            h_i, p_i = np.nonzero(pick)
+            along = np.einsum("fcpd,pd->pfc", d[:, :, hit[h_i, p_i]], normal[h_i, p_i])
+            rows.append(along * (w[h_i][:, free] * lean[h_i, p_i][:, None])[:, :, None])
+            gap_now.append(g[pick] - need[pick])
+        g0, hit0, normal0, lean0 = found[0]
+        mean_slope = (np.einsum("fchpd,hpd->hpfc", d[:, :, hit0], normal0)
+                      * (weights[0][:, free][:, None, :] * lean0[..., None])[..., None]).mean(axis=(0, 1))
+        jac = np.concatenate(rows).reshape(-1, 6 * nf)
+        gap_now = np.concatenate(gap_now)
+        nt = len(jac)
+        # bends: the change of every section point's second difference, per parameter
+        b_now = np.einsum("jk,kmd->jmd", bend, sec).reshape(k - 2, -1)
+        b_jac = np.einsum("jf,fcq->jqfc", bend[:, free], d.reshape(nf, 6, -1)).reshape(k - 2, 2 * m, 6 * nf)
+        nb = k - 2
+        # unknowns: step (6 per free station), wiggle (6 per inner station), bend slack, thickness slack
+        nw = 6 * (k - 2)
+        wig = np.zeros((nw, 6 * nf))
+        for j in range(k - 2):
+            for i, c in ((j, 1.0), (j + 1, -2.0), (j + 2, 1.0)):
+                if i in free:
+                    f = free.index(i)
+                    wig[6 * j:6 * j + 6, 6 * f:6 * f + 6] += np.eye(6) * c
+        wig_now = (np.diff(st, 2, axis=0) / STEP).ravel()
+        cost = np.r_[mean_slope.ravel(), smooth * np.ones(nw), 50 * np.ones(nb), (50 / nt + 2) * np.ones(nt)]
+        empty = lambda r, c: csr_matrix((r, c))
+        nr = nb * 2 * m
+        blocks = [hstack([csr_matrix(-jac), empty(nt, nw + nb), -identity(nt)])]
+        bounds_ub = [gap_now]
+        for sign in (1, -1):
+            blocks.append(hstack([csr_matrix(sign * wig), -identity(nw), empty(nw, nb + nt)]))
+            bounds_ub.append(-sign * wig_now)
+            blocks.append(hstack([csr_matrix(sign * b_jac.reshape(nr, -1)), empty(nr, nw),
+                                  -csr_matrix(np.repeat(np.eye(nb), 2 * m, axis=0)), empty(nr, nt)]))
+            bounds_ub.append(curl - sign * b_now.ravel())
+        lo, hi = np.full((nf, 6), -reach), np.full((nf, 6), reach)
+        lo[:, 5] = np.maximum(lo[:, 5], (EXPONENT_RANGE[0] - st[free, 5]) / STEP[5])
+        hi[:, 5] = np.minimum(hi[:, 5], (EXPONENT_RANGE[1] - st[free, 5]) / STEP[5])
+        lo[:, 2:4] = np.maximum(lo[:, 2:4], 5.0 - st[free, 2:4])
+        sol = linprog(cost, A_ub=vstack(blocks).tocsr(), b_ub=np.concatenate(bounds_ub),
+                      bounds=list(zip(lo.ravel(), hi.ravel())) + [(0, None)] * (nw + nb + nt), method="highs")
         if sol.status == 0:
-            new = st + sol.x[:nv].reshape(k, 6) * STEP
-            g_new = gaps(new)
-            gain = cost(st, g) - cost(new, g_new)
-            if gain > 1e-5:
-                st, g, reach = new, g_new, min(1.5 * reach, 3.0)
-                if gain < 2e-3:
+            new = st.copy()
+            new[free] += sol.x[:6 * nf].reshape(nf, 6) * STEP
+            found_n, sec_n, score_n, short_n = evaluate(new)
+            if short_n < short - 1e-3 or (short_n <= max(short, 0.02) + 1e-6 and score_n < score - 1e-4):
+                gain = score - score_n
+                st, found, sec, score, short = new, found_n, sec_n, score_n, short_n
+                reach = min(1.5 * reach, 3.0)
+                if log:
+                    log(f"  step {step + 1}: liner {found[0][0].mean():.2f}mm on average, {short:.2f}mm short at worst.")
+                if 0 <= gain < 2e-3 and short < 0.02:
                     break
                 continue
         reach /= 2
-        if reach < 2e-3:
+        if reach < 0.01:
             break
     return st
 
 
-def fit_patient_tight(mesh_path, general_csv, axis="z", clearance_mm=0.0, extra_sections="auto",
-                      progress_callback=None, margin_mm=0.2, max_extra=6, tolerance_mm=0.1, min_spacing_mm=8.0):
-    """Superellipse stations that hug one patient's scan, at the general
-    shell's station percentages plus extra sections between them.
-      - The arm stays exactly as scanned, only moved and rolled as one piece.
-      - Every station's centre, axes, tilt and exponent are optimised together
-        for the smallest gap, never under clearance_mm + margin_mm. The margin
-        is for Onshape's loft running a little differently between stations.
-      - extra_sections: a number per gap, or "auto" to add one at a time where
-        there's the most spare room and keep the fewest within tolerance_mm of
-        the best average gap.
-    Returns (stations rows, scan mesh in the loft's frame)."""
+def fit_patient_tight(mesh_path, general_csv, axis="z", liner_mm=3.0, zones="auto", lock_top=True, end_mm=2.0,
+                      progress_callback=None, section_mm=7.0, margin_mm=0.3, bend_mm=10.0):
+    """Superellipse stations for one patient's shell, with a soft liner between
+    shell and limb, at the general shell's station percentages plus sections about
+    every section_mm between them.
+      - The limb stays as scanned, moved and rolled as one piece into the loft's frame.
+      - The liner's inside (ease_scan) stands off bony spots and the residual end and
+        presses a little into soft tissue. zones: "auto" finds the bony spots
+        (pressure_spots), or a list as parse_zones gives.
+      - The liner is liner_mm thick over soft tissue, thicker over the zones and the
+        end; the shell's top sits liner_mm + end_mm past the end of the liner's inside.
+      - lock_top: the table's top station is locked in Onshape (the quick-disconnect
+        ring) and keeps the general CSV's shape, so the fit works round it.
+      - Onshape lofts point k of each section to point k of the next. The fit does the
+        same and keeps the thickness with two guesses at the blend between sections,
+        plus margin_mm, and the shell bending no tighter than bend_mm where it can.
+    Returns (stations rows, scan, liner inside, arm rows, zones, bump map)."""
+    from scipy.spatial import cKDTree
     log = progress_callback or (lambda m: None)
     mesh = load_mesh(mesh_path, progress_callback)
     axis_idx, _lo, _hi = get_axis_bounds(mesh, axis)
-    auto = extra_sections == "auto"
+    rough, offs = fit_patient_scan(mesh_path, [], axis=axis, general_csv=general_csv, extra_sections=[],
+                                   progress_callback=lambda m: log(m) if "rolled" in m or "CHECK" in m else None)
+    scan = patient_in_loft_frame(mesh, axis_idx, float(offs[1][6]))
+    log("Looking for bony spots...")
+    found, bumps = pressure_spots(scan)
+    if zones == "auto":
+        zones = found
+    log(f"Relief zones: {zones_text(zones)}" + ("" if zones is found else f" (found: {zones_text(found)})"))
+    inside, thickness = ease_scan(scan, zones, liner_mm, end_cushion_mm=end_mm)
 
-    def rough(extra, roll_deg=None, log=None):
-        # Station percentages, heights and a first fit to start the optimiser from
-        rows, offs = fit_patient_scan(mesh_path, [], axis=axis, clearance_mm=clearance_mm, general_csv=general_csv,
-                                      extra_sections=extra, roll_deg=roll_deg, progress_callback=log)
-        table = np.array([r[:8] for r in bake_offsets(rows, offs)[1:]], dtype=float)
-        return table[:, 0], table[:, 1], table[:, 2:], float(offs[1][6])
+    general = read_station_csv(general_csv)
+    gz = np.array([s["z_mm"] for s in general])
+    bottom, top = float(rough[1][1]), inside.bounds[1][2] + liner_mm + end_mm
+    table = bottom + (gz - gz[0]) / (gz[-1] - gz[0]) * (top - bottom)
+    z = list(table)
+    for lo, hi in zip(table, table[1:]):
+        parts = int(round((hi - lo) / section_mm))
+        z += [lo + (hi - lo) * i / parts for i in range(1, parts)]
+    # the loft reads a row within 2 % of the length of a table station as that station
+    z = np.array(sorted(h for h in z if h in table or np.abs(h - table).min() >= 0.02 * (top - bottom) + 0.01))
 
-    extra = [] if auto else extra_sections
-    pct, z, st, roll_deg = rough(extra, log=lambda m: log(m) if "rolled" in m or "CHECK" in m else None)
-    scan = patient_in_loft_frame(mesh, axis_idx, roll_deg)
-    slices = _ScanSlices(scan, 0.5)
-    line = scan_centreline(scan, 2)
+    arm = arm_outlines(inside, top)
+    heights = np.arange(bottom, float(arm[-1][0]), 1.0)
+    pts = _ring_points(arm, heights)
+    near = cKDTree(scan.vertices).query(np.concatenate([pts, np.broadcast_to(heights[:, None, None],
+                                                                             pts.shape[:2] + (1,))], axis=-1))[1]
+    target = thickness[near]
 
-    target = clearance_mm + margin_mm
+    start = []
+    for h in z:
+        f = fit_superellipse(pts[np.argmin(np.abs(heights - min(h, heights[-1])))],
+                             *((start[-1][4], start[-1][2:4]) if start else (None, None)))
+        start.append([f["cx"], f["cy"], f["a"] + 6, f["b"] + 6, f["theta_deg"], np.clip(f["n"], *EXPONENT_RANGE)])
+    start = np.array(start)
+    fixed = {}
+    if lock_top:
+        g = general[-1]
+        start[-1] = [g["center_x_mm"], g["center_y_mm"], g["major_axis_mm"], g["minor_axis_mm"], g["tilt_deg"],
+                     g["exponent_n"]]
+        fixed = {len(z) - 1}
+    # Neighbours a quarter turn apart swap axes, and the loft would twist between them;
+    # line the tilts up from the top, which may be locked.
+    for i in range(len(z) - 2, -1, -1):
+        turn = np.round((start[i + 1, 4] - start[i, 4]) / 90)
+        start[i, 4] += 90 * turn
+        if int(turn) % 2:
+            start[i, 2:4] = start[i, 3:1:-1]
+    log(f"Fitting {len(z)} sections to a {liner_mm:g}mm liner (a few minutes)...")
+    st = _fit_shell(z, start, fixed, pts, heights, target, margin_mm, bend_mm, log=log)
 
-    def measure(z, st):
-        # every 0.5 mm: the gaps with the first blend, and the tightest spot with either
-        heights, pts, skin = slices.between(z[0], z[-1])
-        found = [_shape_gaps(s, pts) for s in _blends(z, st, heights)]
-        return heights, skin, found[0], np.min(found, axis=(0, 2))
-
-    tries = []
-    while True:
-        st[:, :2] += line(z)
-        st = tighten_stations(z, st, slices, target, iterations=10)
-        heights, skin, gap, _ = measure(z, st)
-        tries.append((gap[skin].mean(), pct, z, st))
-        if auto:
-            log(f"Trying {len(z)} stations: about {tries[-1][0]:.1f}mm on average.")
-        if not auto or len(tries) > max_extra:
-            break
-        if len(tries) > 2 and min(t[0] for t in tries[:-2]) - min(t[0] for t in tries) < 0.05:
-            break
-        # A section also has to stay clear of the 2% the loft reads as the same station.
-        room = max(min_spacing_mm, 0.03 * scan.extents[2])
-        spare = [np.where(skin, gap - clearance_mm, 0)[(heights >= lo) & (heights < hi)].sum()
-                 if hi - lo >= 2 * room else -np.inf for lo, hi in zip(z, z[1:])]
-        i = int(np.argmax(spare))
-        if not np.isfinite(spare[i]):
-            break
-        extra.append(round(0.5 * (pct[i] + pct[i + 1]), 4))
-        pct, z, st, _ = rough(extra, roll_deg)
-
-    best = min(t[0] for t in tries)
-    _, pct, z, st = next(t for t in tries if t[0] <= best + tolerance_mm)
-    also = np.array([])
-    for _ in range(5):
-        st = tighten_stations(z, st, slices, target, also)
-        heights, skin, gap, tightest = measure(z, st)
-        short = target - tightest
-        if short.max() < 0.02:
-            break
-        # tight spots between the 2 mm slices: clear those as well, then go again
-        also = np.union1d(also, heights[short > 0.01])
-    log(f"Kept {len(z)} stations: {tightest.min():.1f}mm at the tightest, {gap[skin].mean():.1f}mm on average, "
-        f"{gap[skin].max():.1f}mm at the widest (the scan's rounded-off ends not counted).")
-    if tightest.min() < clearance_mm:
-        log("CHECK: couldn't keep the full clearance everywhere.")
+    sec = np.array([_section_points(s) for s in st])
+    gaps = [_loft_gaps(np.einsum("hk,kmd->hmd", w, sec), pts, heights)[0] for w in _blend_weights(z, heights)]
+    thinnest = np.min(gaps, axis=0)
+    extra = gaps[0] - target
+    loft = np.einsum("hk,kmd->hmd", _blend_weights(z, np.arange(z[0], z[-1], 0.25))[0], sec)
+    d1 = np.gradient(loft, 0.25, axis=0)
+    d2 = np.gradient(d1, 0.25, axis=0)
+    curl = np.sqrt(d2[..., 0] ** 2 + d2[..., 1] ** 2 + (d1[..., 0] * d2[..., 1] - d1[..., 1] * d2[..., 0]) ** 2)
+    bent = 1 / (curl / (1 + d1[..., 0] ** 2 + d1[..., 1] ** 2) ** 1.5).max()
+    log(f"Kept {len(z)} sections. Liner over its target: {(thinnest - target).min():.2f}mm at the thinnest, "
+        f"{extra.mean():.1f}mm on average; tightest bend along the shell about {bent:.0f}mm.")
+    if (thinnest - target).min() < 0:
+        log("CHECK: the liner is under its thickness somewhere.")
+    if np.abs(np.diff(st[:, 4])).max() >= 45:
+        log("CHECK: neighbouring sections are a quarter turn apart, the loft may twist there.")
+    # The loft turns all fit rows by whole quarter turns to the table's tilts (and a
+    # locked top keeps the table's), so the rows have to sit within 45 degrees of them.
+    turned = np.mean(np.array([g["tilt_deg"] for g in general]) - st[np.isin(z, table), 4])
+    if not lock_top and abs(turned) >= 45:
+        turn = np.round(turned / 90)
+        st[:, 4] += 90 * turn
+        if int(turn) % 2:
+            st[:, 2:4] = st[:, 3:1:-1]
+    elif abs(turned) >= 40:
+        log("CHECK: the fit sits near a quarter turn from the table's tilts, the loft may turn it off the locked top.")
     out = [("station_pct", "z_mm", "center_x_mm", "center_y_mm", "major_axis_mm", "minor_axis_mm", "tilt_deg",
             "exponent_n", "mean_gap_mm")]
-    for p, h, s in zip(pct, z, st):
-        near = skin & (np.abs(heights - h) <= 5)[:, None]
-        out.append((round(float(p), 4), round(float(h), 4), *(round(float(v), 4) for v in s),
-                    round(float(gap[near].mean()), 3) if near.any() else ""))
-    return out, scan
+    for h, s in zip(z, st):
+        band = np.abs(heights - h) <= 5
+        out.append((round(float(100 * (h - bottom) / (top - bottom)), 4), round(float(h), 4),
+                    *(round(float(v), 4) for v in s), round(float(gaps[0][band].mean()), 3) if band.any() else ""))
+    return out, scan, inside, arm, zones, bumps
+
+
+def pressure_picture(scan, zones, bumps, path):
+    """A picture of the bump map and the scan with the relief zones drawn on, to check them."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    heights, angles, bump = bumps
+    v = scan.vertices
+    ang = _angle_round(v[:, :2], scan_centreline(scan, 2)(v[:, 2]))
+    col = bump[np.clip(np.searchsorted(heights, v[:, 2]), 0, len(heights) - 1), (ang / 2).astype(int) % len(angles)]
+    fig = plt.figure(figsize=(15, 7))
+    for i, view in enumerate((30, 150, 270)):
+        ax = fig.add_subplot(1, 4, i + 1, projection="3d")
+        ax.scatter(v[:, 0], v[:, 1], v[:, 2], c=col, cmap="RdBu_r", vmin=-1.5, vmax=1.5, s=1)
+        ax.view_init(10, view)
+        ax.set_box_aspect(tuple(np.ptp(v, axis=0)))
+        ax.set_title(f"seen from {view} deg")
+    ax = fig.add_subplot(1, 4, 4)
+    im = ax.pcolormesh(angles, heights, bump, cmap="RdBu_r", vmin=-1.5, vmax=1.5, shading="auto")
+    for lo, hi, a, w in zones:
+        for shift in (-360, 0, 360):
+            ax.add_patch(plt.Rectangle((a - w + shift, lo), 2 * w, hi - lo, fill=False, ec="k", lw=1.5))
+    ax.axhspan(scan.bounds[1][2] - 8, scan.bounds[1][2], color="orange", alpha=0.3)
+    ax.set_xlim(0, 360)
+    ax.set_xlabel("angle round the limb (deg, from +x towards +y)")
+    ax.set_ylabel("height (mm, 0 = elbow end)")
+    ax.set_title("boxes: relief zones, orange: residual end")
+    fig.colorbar(im, ax=ax, label="out of a smooth superellipse (mm)")
+    fig.tight_layout()
+    fig.savefig(path, dpi=100)
+    plt.close(fig)
 
 
 def arm_outlines(scan, top, points=72, waves=24, reach_mm=20.0):
@@ -1521,7 +1733,7 @@ def arm_outlines(scan, top, points=72, waves=24, reach_mm=20.0):
     share = slices.skin.mean(axis=1) / RING_SHARE
     whole = slices.heights[share > 0.95]
     low, high = whole.min(), whole.max()
-    end = min(top, scan.bounds[1][2]) - 0.5
+    end = min(top, scan.bounds[1][2]) - 0.3
     angle = np.arange(points) * 2 * np.pi / points
     middle = scan_centreline(scan, 2)(np.linspace(low, high, 50)).mean(axis=0)
 
@@ -1537,7 +1749,7 @@ def arm_outlines(scan, top, points=72, waves=24, reach_mm=20.0):
     opening = np.max([radii(z) for z in np.arange(low * 0.6, low + 0.1, 1.0)], axis=0)
     # close together where the straight part starts, so the loft doesn't swing out there
     body = np.r_[low, low + 4, np.linspace(low + 8, high, int(np.ceil((high - low - 8) / 5.0)) + 1)]
-    tip = np.linspace(high, end, max(2, int(np.ceil((end - high) / 2.5))) + 1)[1:]
+    tip = np.linspace(high, end, max(2, int(np.ceil((end - high) / 1.5))) + 1)[1:]
     rings = [(z, opening) for z in (-reach_mm, 0.5 * (low - 8 - reach_mm), low - 8, low - 4)]
     rings += [(z, radii(z)) for z in np.r_[body, tip]]
     # Soften the step from the straight part into the arm, never inwards of the arm
@@ -1703,7 +1915,8 @@ class SlicerGUI:
         self.allow_shrink = tk.BooleanVar(value=True)
         self.patient_fit = tk.BooleanVar(value=False)
         self.patient_general_csv = tk.StringVar()
-        self.patient_extra = tk.StringVar(value="auto")
+        self.patient_zones = tk.StringVar(value="auto")
+        self.patient_lock_top = tk.BooleanVar(value=True)
         self.loft_added_height = tk.StringVar(value="0")
 
         # Adapt mode options
@@ -1832,16 +2045,23 @@ class SlicerGUI:
             self.superellipse_frame,
             text="Patient fit only, optional: lines the scan up with the general shell and uses\n"
                  "its station positions instead of the ones above. The scan sets the length,\n"
-                 "added height isn't used. Clearance is the tightest spot, the average comes\n"
-                 "out about 1 to 1.5 mm higher. Growth and tightening don't apply.",
+                 "added height isn't used. Clearance is the liner thickness over soft tissue\n"
+                 "(e.g. 3), more over bony spots and the limb's end. Growth and tightening don't apply.",
             foreground="gray",
         ).grid(row=9, column=0, columnspan=3, sticky="w")
-        ttk.Label(self.superellipse_frame, text="Extra sections per gap:").grid(row=10, column=0, sticky="w")
-        ttk.Entry(self.superellipse_frame, textvariable=self.patient_extra, width=10).grid(
-            row=10, column=1, sticky="w")
+        ttk.Label(self.superellipse_frame, text="Relief zones:").grid(row=10, column=0, sticky="w")
+        ttk.Entry(self.superellipse_frame, textvariable=self.patient_zones, width=34).grid(
+            row=10, column=1, sticky="we")
         ttk.Label(
-            self.superellipse_frame, text="With the general CSV. auto = as few as it needs, or 0 to 5.", foreground="gray",
-        ).grid(row=10, column=2, sticky="w", padx=(6, 0))
+            self.superellipse_frame,
+            text="With the general CSV. auto finds the bony spots and draws them in <name>_pressure.png;\n"
+                 "or none, or zones as z from-to@angle±half width, e.g. 146-176@78±15; 35-65@346",
+            foreground="gray",
+        ).grid(row=11, column=0, columnspan=3, sticky="w")
+        ttk.Checkbutton(
+            self.superellipse_frame, text="Top station locked in Onshape (quick-disconnect ring)",
+            variable=self.patient_lock_top,
+        ).grid(row=12, column=0, columnspan=3, sticky="w")
 
         # --- Adapt mode fields ---
         self.adapt_frame = ttk.LabelFrame(frm, text="Adapt mode settings")
@@ -2003,15 +2223,12 @@ class SlicerGUI:
 
             patient = self.patient_fit.get()
             general_csv = self.patient_general_csv.get().strip() if patient else ""
-            extra_sections = 0
-            auto_sections = bool(general_csv) and self.patient_extra.get().strip().lower() == "auto"
-            if general_csv and not auto_sections:
+            zones = "auto"
+            if general_csv:
                 try:
-                    extra_sections = int(self.patient_extra.get())
-                except ValueError:
-                    extra_sections = -1
-                if not 0 <= extra_sections <= 5:
-                    messagebox.showerror("Error", "Extra sections per gap must be auto or a whole number from 0 to 5.")
+                    zones = parse_zones(self.patient_zones.get())
+                except ValueError as e:
+                    messagebox.showerror("Error", str(e))
                     return
             if patient:
                 try:
@@ -2097,17 +2314,21 @@ class SlicerGUI:
                         progress_callback=self.log,
                     )
                 elif patient and general_csv:
-                    rows, scan = fit_patient_tight(
-                        stl_path, general_csv, axis=axis, clearance_mm=clearance["clearance_mm"],
-                        extra_sections="auto" if auto_sections else extra_sections, progress_callback=self.log,
+                    rows, scan, _inside, arm, zones, bumps = fit_patient_tight(
+                        stl_path, general_csv, axis=axis, liner_mm=clearance["clearance_mm"], zones=zones,
+                        lock_top=self.patient_lock_top.get(), progress_callback=self.log,
                     )
                     stem = out_path[:-4] if out_path.lower().endswith(".csv") else out_path
                     scan.export(stem + "_in_loft_frame.stl")
-                    write_csv(arm_outlines(scan, rows[-1][1]), stem + "_arm.csv")
+                    write_csv(arm, stem + "_arm.csv")
+                    pressure_picture(scan, zones, bumps, stem + "_pressure.png")
+                    self.log(f"Check the relief zones in {stem}_pressure.png. To change them, put this in "
+                             f"'Relief zones', edit and run again: {zones_text(zones)}")
                     self.log(f"Pick {out_path} in the loft with Sculpting set to Automated, with the general CSV left "
                              f"in the table. {stem}_in_loft_frame.stl is the scan lined up with the shell. "
                              "The length comes from the scan, added height isn't used.")
-                    self.log(f"{stem}_arm.csv is the arm itself: tick 'Also make the arm' in the loft and pick it, to cut the liner with.")
+                    self.log(f"{stem}_arm.csv is the liner's inside (the arm, eased over the zones and the end): tick "
+                             "'Also make the arm' in the loft and pick it, to cut the liner with.")
                 elif patient:
                     self.log(f"Patient fit, station positions: {station_percentages}%")
                     rows, offs = fit_patient_scan(

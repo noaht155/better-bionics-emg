@@ -3219,8 +3219,8 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
 - Second risk for the same feature, not the cause here: its slot cutter reached 10 mm either side of the surface, and
   the fitted shell bends along the arm to a 4 to 8 mm radius near the wrist (z 173 to 180, depends on the blend),
   where the general shell never goes under 72 mm. The cutter now reaches 2.5 mm out and 2 mm past the measured wall.
-  Sweep errors name the step and the tightest bend. The bend comes from the fit following the scan's rounded-off
-  wrist end.
+  Sweep errors name the step and the tightest bend. The bend comes from the fit following the narrow end of Chloe's
+  limb, which is her real residual end (transradial), not a cut-off scan end as first written here.
 - The BOA slot feature then built on Chloe's shell. Next one down, the EMG and haptic mount rows
   (`socket-design/mount_rows.fs`), fails with "EMG rows, - side of the hub: no clear wall between 0 and 2 mm": the wall
   curve it follows ends 2 mm from the hub. Cause open: the inner wall pick may have moved to the outside, or the hub
@@ -3237,6 +3237,39 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
 - The roll search can't tell half a turn apart on that scan (0.08 mm per station on average), and logs a
   warning. Patient fit then keeps the scan's own side. Adapt keeps its old choice, because the side changes its
   sizes by up to 4.5 mm at the end stations.
+
+## 2026-12-18: liner fit, relief and the hole through the liner
+
+- The hole where the arm came through the liner: the top table station is locked (quick-disconnect ring, 39 mm
+  round). A locked row keeps the general CSV's size and the loft passes the difference on to the extra sections next
+  to it, so the shell pinched in over the last 10 mm, where Chloe's limb is still 43 mm across. Python copy of the
+  loft with the top locked: arm through from z 176 to 182, up to 3.0 mm (1 mm file) and 2.3 mm (2 mm file).
+  Unlocked, no hole.
+- Chloe's narrow end is her residual end (transradial), so it gets relief and carries no load. Earlier entries
+  treated it as a rounded-off scan end and left it out of the gap numbers.
+- Patient fit (`fit_patient_tight`) now fits the shell round a soft liner:
+  - liner 3 mm over soft tissue (Noah), 1.5 mm more over bony spots and 2 mm more over the last 8 mm of the end
+  - bony spots from the scan: where a slice stands out of its own superellipse by over 0.9 mm. Drawn in
+    `<name>_pressure.png` to check, and zones can be typed in instead. Chloe: three ridges from 146 to 184 mm up (78,
+    212 and 338 degrees, likely the radius and ulna ends) and one at 35 to 65 mm, 346 degrees
+  - the liner's inside (`<name>_arm.csv`) is the scan moved out 1 mm over the zones and the end, and in 0.5 mm over
+    soft tissue, fading out towards the elbow opening. Its rings now run to the end of the limb
+  - shell top at the end of the liner's inside plus liner plus 2 mm (Noah: just past the tip), 190.6 mm on Chloe,
+    whose scan ends at 184.6
+  - sections every 7 mm (29 on Chloe). With the top locked, the fit's top row is the general CSV's ring, so the
+    loft has no difference to pass on
+  - Onshape lofts point k of each section to point k of the next, and the fit does the same. The liner stays 0.3 mm
+    over its target with two blends between sections, and bends between sections are kept over 10 mm radius where
+    the fit allows
+- Checked with a separate Python copy of the loft feature (fit rows, quarter turns, locked top), four blends between
+  sections (spline, pchip, Akima, linear) and the arm loft:
+  - Chloe: thinnest liner 3.17 mm, average 5.0, 3.7 to 4.8 on average from 0 to 140 mm up, thicker over the bones
+    and in the taper into the ring
+  - second arm (`forearm-optmized.stl`, 240 mm): thinnest 3.19, average 4.9. It first stalled 4.3 mm short at its
+    flat end under the ring; the start is now grown to within 1 mm before the optimiser runs
+  - tightest bend of the wall along the arm on Chloe: 5 mm in the shoulder into the ring (z 180 to 190), 7 to 8 mm
+    from 150 to 180. Both limbs are wider at the end than the ring, so the wall has to turn in there
+- Files for Chloe: `chloe_3mm.csv`, `chloe_3mm_arm.csv`, `chloe_3mm_pressure.png`. Not run in Onshape yet.
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 
