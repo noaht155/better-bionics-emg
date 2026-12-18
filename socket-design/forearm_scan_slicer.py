@@ -1752,7 +1752,14 @@ def arm_outlines(scan, top, points=72, waves=24, reach_mm=20.0):
     body = np.r_[low, low + 4, np.linspace(low + 8, high, int(np.ceil((high - low - 8) / 5.0)) + 1)]
     tip = np.linspace(high, end, max(2, int(np.ceil((end - high) / 1.5))) + 1)[1:]
     rings = [(z, opening) for z in (-reach_mm, 0.5 * (low - 8 - reach_mm), low - 8, low - 4)]
-    rings += [(z, radii(z)) for z in np.r_[body, tip]]
+    rings += [(z, radii(z)) for z in body]
+    for z in tip:
+        r = radii(z)
+        # Onshape's loft fails on a last ring much smaller than the one before (the very tip),
+        # so the arm ends flat there, under 1.5 mm short of the tip.
+        if r.mean() < 0.6 * rings[-1][1].mean():
+            break
+        rings.append((z, r))
     # Soften the step from the straight part into the arm, never inwards of the arm
     for i in range(4, 6):
         z, r = rings[i]
@@ -1985,6 +1992,7 @@ class SlicerGUI:
         # Patient socket
         self.p_scan = tk.StringVar()
         self.p_align = tk.BooleanVar(value=True)
+        self.p_template = tk.StringVar(value=settings.get("template_url", ""))
         self.p_general = tk.StringVar(value=settings.get("general_csv", ""))
         self.p_lock_top = tk.BooleanVar(value=settings.get("lock_top", True))
         self.p_liner = tk.StringVar(value=settings.get("liner_mm", "3"))
@@ -2260,11 +2268,17 @@ class SlicerGUI:
                             "(<name>_aligned.stl).", **muted).grid(row=3, column=0, columnspan=3, sticky="w")
 
         self.section(tab, 4, "02", "General shell")
-        ttk.Entry(tab, textvariable=self.p_general).grid(row=5, column=0, columnspan=2, sticky="we")
-        ttk.Button(tab, text="Browse...", command=lambda: self.browse_base_csv(self.p_general)).grid(
-            row=5, column=2, padx=(6, 0))
-        ttk.Label(tab, text="The general shell's stations CSV, the one in the loft feature's table.", **muted).grid(
-            row=6, column=0, columnspan=3, sticky="w")
+        shell = ttk.Frame(tab)
+        shell.grid(row=5, column=0, columnspan=3, sticky="we")
+        shell.columnconfigure(1, weight=1)
+        ttk.Label(shell, text="Onshape template").grid(row=0, column=0, sticky="w")
+        ttk.Entry(shell, textvariable=self.p_template).grid(row=0, column=1, columnspan=2, sticky="we", padx=(10, 0))
+        ttk.Label(shell, text="Or general CSV").grid(row=1, column=0, sticky="w", pady=(6, 0))
+        ttk.Entry(shell, textvariable=self.p_general).grid(row=1, column=1, sticky="we", padx=(10, 0), pady=(6, 0))
+        ttk.Button(shell, text="Browse...", command=lambda: self.browse_base_csv(self.p_general)).grid(
+            row=1, column=2, padx=(6, 0), pady=(6, 0))
+        ttk.Label(tab, text="Template: the general shell part studio's URL. The fit is loaded into it, the shell and\n"
+                            "liner pieces come back as STL, then it's put back. Without one, only the CSVs are made.", **muted).grid(row=6, column=0, columnspan=3, sticky="w")
         ttk.Checkbutton(tab, text="Top station is locked in Onshape (quick-disconnect ring)",
                         variable=self.p_lock_top).grid(row=7, column=0, columnspan=3, sticky="w", pady=(6, 0))
 
@@ -2326,7 +2340,8 @@ class SlicerGUI:
         import json
         try:
             with open(SETTINGS_PATH, "w") as f:
-                json.dump({"general_csv": self.p_general.get().strip(), "lock_top": self.p_lock_top.get(),
+                json.dump({"template_url": self.p_template.get().strip(),
+                           "general_csv": self.p_general.get().strip(), "lock_top": self.p_lock_top.get(),
                            "liner_mm": self.p_liner.get().strip()}, f)
         except OSError:
             pass
@@ -2340,8 +2355,12 @@ class SlicerGUI:
         if not os.path.isfile(scan):
             messagebox.showerror("Scan", "Pick the scan (STL) first.")
             return
-        if not os.path.isfile(general):
-            messagebox.showerror("General shell", "Pick the general shell's stations CSV.")
+        template = self.p_template.get().strip()
+        if template and "/documents/" not in template:
+            messagebox.showerror("General shell", "The template has to be the part studio's URL from Onshape.")
+            return
+        if not template and not os.path.isfile(general):
+            messagebox.showerror("General shell", "Paste the Onshape template URL, or pick the general shell's CSV.")
             return
         if not out:
             messagebox.showerror("Save as", "Pick where to save the stations CSV.")
@@ -2371,19 +2390,30 @@ class SlicerGUI:
 
         def worker():
             try:
+                if template:
+                    import onshape_api
+                    general_path = onshape_api.general_csv(template, stem + "_general.csv")
+                    self.log(f"General shell CSV from the template: {general_path}")
+                else:
+                    general_path = general
                 path = scan
                 if align:
                     path = stem + "_aligned.stl"
                     align_scan_file(scan, path, progress_callback=self.log)
                 rows, fitted, _inside, arm, used, bumps = fit_patient_tight(
-                    path, general, liner_mm=liner, zones=zones, lock_top=lock_top, progress_callback=self.log)
+                    path, general_path, liner_mm=liner, zones=zones, lock_top=lock_top, progress_callback=self.log)
                 write_csv(rows, stem + ".csv")
                 write_csv(arm, stem + "_arm.csv")
                 fitted.export(stem + "_in_loft_frame.stl")
                 pressure_picture(fitted, used, bumps, stem + "_pressure.png")
                 self.log(f"Done: {stem}.csv")
-                self.later(self.show_result, stem, used)
-            except Exception as e:
+                parts = None
+                if template:
+                    import onshape_api
+                    parts = onshape_api.patient_socket(template, stem + ".csv", os.path.dirname(stem) or ".",
+                                                            os.path.basename(stem), log=self.log)
+                self.later(self.show_result, stem, used, parts)
+            except (Exception, SystemExit) as e:
                 self.log(f"Error: {e}")
                 self.later(messagebox.showerror, "Error", str(e))
             finally:
@@ -2397,14 +2427,19 @@ class SlicerGUI:
         self.p_run.configure(state="normal")
         self.p_status.configure(text="")
 
-    def show_result(self, stem, zones):
+    def show_result(self, stem, zones, parts=None):
         name = os.path.basename(stem)
         box = self.result
-        self.section(box, 0, "05", "In Onshape")
-        steps = (f"1. Check the bony spots in {name}_pressure.png (boxes are the relief zones).\n"
-                 f"2. Loft feature: Sculpting Automated, fit CSV {name}.csv. The general CSV stays in the table.\n"
-                 f"3. Tick 'Also make the arm' and pick {name}_arm.csv, the liner's inside.\n"
-                 f"{name}_in_loft_frame.stl is the scan lined up with the shell, to check by eye.")
+        self.section(box, 0, "05", "Result" if parts is not None else "In Onshape")
+        if parts is not None:
+            made = "\n".join(os.path.basename(p) for p in parts.values()) or "no parts, see the log"
+            steps = (f"Made {len(parts)} of 3 STL files:\n{made}\n"
+                     f"Check the bony spots in {name}_pressure.png, and the STLs against {name}_in_loft_frame.stl.")
+        else:
+            steps = (f"1. Check the bony spots in {name}_pressure.png (boxes are the relief zones).\n"
+                     f"2. Loft feature: Sculpting Automated, fit CSV {name}.csv. The general CSV stays in the table.\n"
+                     f"3. Tick 'Also make the arm' and pick {name}_arm.csv, the liner's inside.\n"
+                     f"{name}_in_loft_frame.stl is the scan lined up with the shell, to check by eye.")
         ttk.Label(box, text=steps, justify="left").grid(row=1, column=0, columnspan=3, sticky="w")
         ttk.Label(box, text=f"Zones used: {zones_text(zones)}", style="Mono.TLabel", wraplength=680).grid(
             row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))

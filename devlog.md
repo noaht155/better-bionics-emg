@@ -3304,8 +3304,30 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
 - Liner split no longer fails when one of many lock points is bad (in the removed band, over a window, no liner
   behind, closer than a head width to another point, or the plug won't build): that point is skipped with a
   warning and a red dot, the rest still get plugs.
+- Patient run, scan in and STLs out (GUI Patient socket tab, or `onshape_api.py patient`): fits the liner, loads
+  the fit into the template part studio, rebuilds, exports the shell and both liner pieces, puts the template back.
+  18 API calls. Copying the document per patient was the plan, but the document is shared with Noah without copy
+  or delete rights (403), so it runs in place.
+- Tested on Chloe's raw scan through the GUI: 3 watertight STLs (shell 71 cm3, ring 14, cup 77), the scan never
+  enters the shell (2.8 mm closest, 4.1 typical), the liner squeezes it 0.6 mm at most (the planned 0.5 over soft
+  tissue).
+- Fixed on the way: Onshape's loft fails on the arm's last tip ring (7 mm across after 19), so the arm rings stop
+  where a ring drops under 0.6 of the one before. Enclose 1 (the insert) failed with any fit, its face picks stop
+  matching, so the loft makes the insert itself ("Also make the insert") and the template now uses that: Enclose 1
+  and Fillet 5 (its edges are gone) suppressed, Plane 8, mount rows and liner split re-picked on the new insert.
+  Liner split takes the arm and cuts it out of the insert first, and names its pieces.
+- Still broken with a fit loaded: every pick on the shell's inner wall face (BOA and mount rows walls,
+  Intersection curves 1 and 2 that place the hub and BOA), and the sketches, extrudes, chamfer and fillet built on
+  them. Same shape (one loft face, five shell faces), but the fit loft is built from 30 sections instead of 6,
+  so Onshape no longer matches the picked face. Until that's fixed the exported shell has no BOA slot, mounts or
+  hub cutouts.
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
+
+Socket (patient run works, 2026-12-18)
+- Picks on the shell's inner wall don't survive a fit: re-pick or rebuild the BOA, mount rows, hub planes and the
+  sketches on them so the exported shell has them. Then rerun the patient run on Chloe's scan.
+- Handover before Noah leaves: Onshape document ownership, repo access, the template URL for the next owner.
 
 Now: control on the signs
 - Robustness (2026-11-05): hum augmentation and channel drop with a missing-channel input work on synthetic hum.

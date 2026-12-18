@@ -178,6 +178,9 @@ export const linerSplitLocks = defineFeature(function(context is Context, id is 
         annotation { "Name" : "Shell", "Filter" : EntityType.BODY && BodyType.SOLID, "MaxNumberOfPicks" : 1 }
         definition.shell is Query;
 
+        annotation { "Name" : "Arm (optional, cut out of the liner first)", "Filter" : EntityType.BODY && BodyType.SOLID, "MaxNumberOfPicks" : 1 }
+        definition.arm is Query;
+
         annotation { "Name" : "Bottom cut plane (top of the ring)", "Filter" : GeometryType.PLANE, "MaxNumberOfPicks" : 1 }
         definition.bottomPlane is Query;
 
@@ -255,6 +258,16 @@ export const linerSplitLocks = defineFeature(function(context is Context, id is 
         var sides = [];
         if (!definition.debug)
         {
+            if (!isQueryEmpty(context, definition.arm))
+            {
+                println("Step: cutting the arm out of the liner");
+                opBoolean(context, id + "armOut", {
+                            "tools" : definition.arm,
+                            "targets" : definition.liner,
+                            "operationType" : BooleanOperationType.SUBTRACTION,
+                            "keepTools" : true
+                        });
+            }
             opBoolean(context, id + "slab", {
                         "tools" : qUnion([solidsFrom(id + "aboveBottom"), solidsFrom(id + "belowTop")]),
                         "operationType" : BooleanOperationType.INTERSECTION
@@ -306,6 +319,15 @@ export const linerSplitLocks = defineFeature(function(context is Context, id is 
                     warnings = append(warnings, "The " ~ label ~ " is in " ~ size(keep) ~ " pieces. Move its plane so it stays whole.");
                 }
                 sides = append(sides, { "label" : label, "bodies" : keep });
+                // Fixed names so the parts can be found by name for export.
+                for (var k = 0; k < size(keep); k += 1)
+                {
+                    setProperty(context, {
+                                "entities" : keep[k],
+                                "propertyType" : PropertyType.NAME,
+                                "value" : "liner " ~ label ~ (k > 0 ? " " ~ (k + 1) : "")
+                            });
+                }
             }
             if (size(scraps) > 0)
             {

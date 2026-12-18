@@ -319,6 +319,7 @@ function makeArmSolid(context is Context, id is Id, table)
 
     opLoft(context, id + "solid", { "profileSubqueries" : profiles });
     opDeleteBodies(context, id + "cleanupRings", { "entities" : qUnion(sketches) });
+    setProperty(context, { "entities" : qCreatedBy(id + "solid", EntityType.BODY), "propertyType" : PropertyType.NAME, "value" : "arm" });
 }
 
 // ---- Editing logic: builds the station table from CSV + offsets ----
@@ -480,6 +481,9 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
 
         annotation { "Name" : "Create axis end points (4 per station)", "Default" : false }
         definition.makeAxisPoints is boolean;
+
+        annotation { "Name" : "Also make the insert (the solid inside the loft, named socket insert)", "Default" : false }
+        definition.makeInsert is boolean;
 
         annotation { "Name" : "Plug points between the bottom two stations", "Default" : false }
         definition.makePlugPoints is boolean;
@@ -780,6 +784,32 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
             });
         }
 
+        // The insert from the loft's own sections, so it follows any fit; picking
+        // faces for an Enclose by hand breaks when the fit changes the loft.
+        if (definition.makeInsert == true)
+        {
+            if (definition.outputType != LoftOutputType.SURFACE_ONLY)
+            {
+                reportFeatureWarning(context, id, "The insert needs Output type Surface only.");
+            }
+            else
+            {
+                opFillSurface(context, id + "insertCapLow", { "edgesG0" : profiles[0] });
+                opFillSurface(context, id + "insertCapHigh", { "edgesG0" : profiles[size(profiles) - 1] });
+                const caps = qUnion([qCreatedBy(id + "insertCapLow", EntityType.BODY), qCreatedBy(id + "insertCapHigh", EntityType.BODY)]);
+                opEnclose(context, id + "insert", {
+                            "entities" : qUnion([qCreatedBy(id + "loft1", EntityType.BODY), caps]),
+                            "mergeResults" : true
+                        });
+                opDeleteBodies(context, id + "insertCaps", { "entities" : caps });
+                setProperty(context, {
+                            "entities" : qCreatedBy(id + "insert", EntityType.BODY),
+                            "propertyType" : PropertyType.NAME,
+                            "value" : "socket insert"
+                        });
+            }
+        }
+
         // Points on the lofted wall for the liner plugs, in the four axis directions,
         // every plugSpacing between the first two stations. Nothing is built from them.
         if (definition.makePlugPoints == true && size(sections) > 1)
@@ -840,9 +870,9 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
             {
                 makeArmSolid(context, id + "arm", definition.armTable);
             }
-            catch
+            catch (e)
             {
-                reportFeatureWarning(context, id, "The arm wasn't made. Pick the CSV ending in _arm from the same slicer run as the fit CSV.");
+                reportFeatureWarning(context, id, "The arm wasn't made (" ~ toString(e) ~ "). Pick the CSV ending in _arm from the same slicer run as the fit CSV.");
             }
         }
     });
