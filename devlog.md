@@ -3274,6 +3274,10 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   computer setup, handover), `requirements.txt`. Next: drive the Onshape document from Python over its API
   (`onshape_api.py`, keys per person in `~/.onshape.json`). EDU plan: 2,500 API calls a year, a socket estimated
   at 20 to 30.
+- Slicer GUI in the Better Bionics dark theme (colours from `web/style.css`), with a Patient socket tab that goes
+  scan, general shell, liner and relief, save, then shows the Onshape steps and opens the pressure picture. The old
+  modes are under Other exports. Remembers the general CSV, liner and lock in `~/.socket_slicer.json`. Run end to
+  end from the button on Chloe's scan: same fit as above.
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 

@@ -83,6 +83,7 @@ Auto-align handles tilted scans, but it still slices straight along one axis
 (no curved centreline).
 """
 
+import os
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import threading
@@ -1893,14 +1894,102 @@ def write_csv(rows, out_path):
 # GUI
 # ---------------------------------------------------------------------------
 
+# Better Bionics colours, the same tokens as web/style.css
+THEME = {"bg": "#000000", "panel": "#0a0a0b", "raised": "#151517", "line": "#27272a", "line_strong": "#3f3f46",
+         "text": "#f5f5f5", "muted": "#a1a1aa", "accent": "#ff3d8b", "orange": "#ff7a3d", "magenta": "#c93ee6",
+         "bad": "#ff3b3b"}
+SETTINGS_PATH = os.path.join(os.path.expanduser("~"), ".socket_slicer.json")
+
+
+def _apply_theme(root):
+    """Dark Better Bionics look for ttk. Inter and JetBrains Mono when installed."""
+    from tkinter import font as tkfont
+    have = set(tkfont.families(root))
+    sans = next((f for f in ("Inter", "Segoe UI", "Helvetica Neue", "Helvetica") if f in have), "TkDefaultFont")
+    mono = next((f for f in ("JetBrains Mono", "Consolas", "Menlo", "Courier New") if f in have), "TkFixedFont")
+    fonts = {"text": (sans, 10), "small": (sans, 9), "bold": (sans, 10, "bold"), "mono": (mono, 9),
+             "label": (mono, 9, "bold"), "title": (sans, 22, "bold")}
+    c = THEME
+    root.configure(bg=c["bg"])
+    st = ttk.Style(root)
+    st.theme_use("clam")
+    st.configure(".", background=c["bg"], foreground=c["text"], font=fonts["text"], bordercolor=c["line"],
+                 lightcolor=c["bg"], darkcolor=c["bg"], troughcolor=c["raised"], focuscolor=c["bg"],
+                 fieldbackground=c["raised"], selectbackground=c["accent"], selectforeground=c["bg"],
+                 insertcolor=c["text"])
+    st.configure("Muted.TLabel", foreground=c["muted"], font=fonts["small"])
+    st.configure("Mono.TLabel", foreground=c["muted"], font=fonts["mono"])
+    st.configure("Bad.TLabel", foreground=c["bad"], font=fonts["bold"])
+    st.configure("TEntry", bordercolor=c["line_strong"], lightcolor=c["raised"], darkcolor=c["raised"], padding=4)
+    st.map("TEntry", bordercolor=[("focus", c["accent"])], lightcolor=[("focus", c["raised"])])
+    st.configure("TButton", background=c["bg"], bordercolor=c["line_strong"], padding=(10, 4))
+    st.map("TButton", background=[("active", c["raised"])], bordercolor=[("active", c["text"])],
+           foreground=[("disabled", c["line_strong"])])
+    st.configure("Primary.TButton", background=c["text"], foreground=c["bg"], bordercolor=c["text"],
+                 font=fonts["bold"], padding=(14, 9))
+    st.map("Primary.TButton", background=[("disabled", c["line_strong"]), ("active", c["text"])],
+           bordercolor=[("active", c["accent"])], foreground=[("disabled", c["muted"])])
+    for kind in ("TCheckbutton", "TRadiobutton"):
+        st.configure(kind, indicatorbackground=c["raised"], indicatorforeground=c["accent"],
+                     upperbordercolor=c["line_strong"], lowerbordercolor=c["line_strong"])
+        st.map(kind, background=[("active", c["bg"])], indicatorbackground=[("active", c["raised"])])
+    st.configure("TCombobox", background=c["raised"], arrowcolor=c["muted"], bordercolor=c["line_strong"])
+    st.map("TCombobox", fieldbackground=[("readonly", c["raised"])], selectbackground=[("readonly", c["raised"])],
+           selectforeground=[("readonly", c["text"])])
+    root.option_add("*TCombobox*Listbox.background", c["raised"])
+    root.option_add("*TCombobox*Listbox.foreground", c["text"])
+    root.option_add("*TCombobox*Listbox.selectBackground", c["accent"])
+    st.configure("TNotebook", bordercolor=c["line"], tabmargins=(0, 0, 0, 0))
+    st.configure("TNotebook.Tab", foreground=c["muted"], font=fonts["label"], padding=(16, 7),
+                 bordercolor=c["line"])
+    st.map("TNotebook.Tab", background=[("selected", c["bg"])], foreground=[("selected", c["accent"])])
+    st.configure("TLabelframe", bordercolor=c["line"])
+    st.configure("TLabelframe.Label", foreground=c["muted"], font=fonts["label"])
+    st.configure("Vertical.TScrollbar", background=c["raised"], troughcolor=c["bg"], bordercolor=c["bg"],
+                 arrowcolor=c["muted"], lightcolor=c["raised"], darkcolor=c["raised"])
+    st.configure("Horizontal.TProgressbar", background=c["accent"], lightcolor=c["accent"], darkcolor=c["accent"],
+                 bordercolor=c["line"])
+    return fonts
+
+
+def _gradient(t):
+    """Orange to pink to magenta, t from 0 to 1."""
+    stops = [THEME["orange"], THEME["accent"], THEME["magenta"]]
+    t = min(max(t, 0.0), 1.0) * 2
+    i = min(int(t), 1)
+    a, b = stops[i], stops[i + 1]
+    mix = [round(int(a[k:k + 2], 16) * (i + 1 - t) + int(b[k:k + 2], 16) * (t - i)) for k in (1, 3, 5)]
+    return "#" + "".join(f"{v:02x}" for v in mix)
+
+
+def _open_file(path):
+    import subprocess
+    import sys
+    if sys.platform == "win32":
+        os.startfile(path)
+    else:
+        subprocess.run(["open" if sys.platform == "darwin" else "xdg-open", path])
+
+
 class SlicerGUI:
     def __init__(self, root):
         self.root = root
-        root.title("Forearm scan slicer")
-        root.geometry("680x900")
+        root.title("Better Bionics socket slicer")
+        root.geometry("760x860")
+        self.fonts = _apply_theme(root)
+        settings = self.load_settings()
 
         self.stl_path = tk.StringVar()
         self.mode = tk.StringVar(value="dense")
+
+        # Patient socket
+        self.p_scan = tk.StringVar()
+        self.p_align = tk.BooleanVar(value=True)
+        self.p_general = tk.StringVar(value=settings.get("general_csv", ""))
+        self.p_lock_top = tk.BooleanVar(value=settings.get("lock_top", True))
+        self.p_liner = tk.StringVar(value=settings.get("liner_mm", "3"))
+        self.p_zones = tk.StringVar(value="auto")
+        self.p_out = tk.StringVar()
 
         # Dense mode options
         self.spacing = tk.StringVar(value="5")
@@ -1914,9 +2003,6 @@ class SlicerGUI:
         self.clearance_mode = tk.StringVar(value="equal")
         self.allow_shrink = tk.BooleanVar(value=True)
         self.patient_fit = tk.BooleanVar(value=False)
-        self.patient_general_csv = tk.StringVar()
-        self.patient_zones = tk.StringVar(value="auto")
-        self.patient_lock_top = tk.BooleanVar(value=True)
         self.loft_added_height = tk.StringVar(value="0")
 
         # Adapt mode options
@@ -1930,16 +2016,33 @@ class SlicerGUI:
         self.axis = tk.StringVar(value="z")
         self.auto_align = tk.BooleanVar(value=False)
 
-        pad = {"padx": 10, "pady": 6}
+        outer = ttk.Frame(root)
+        outer.pack(fill="both", expand=True, padx=18, pady=(14, 12))
+        self.wordmark(outer).pack(fill="x")
+        ttk.Label(outer, text="SOCKET FROM A LIMB SCAN", style="Mono.TLabel").pack(anchor="w", pady=(0, 10))
 
-        frm = ttk.Frame(root)
-        frm.pack(fill="both", expand=True, **pad)
+        self.log_box = tk.Text(outer, height=6, state="disabled", bg=THEME["panel"], fg=THEME["muted"],
+                               font=self.fonts["mono"], relief="flat", highlightthickness=1,
+                               highlightbackground=THEME["line"], highlightcolor=THEME["line"], wrap="word",
+                               padx=8, pady=6)
+        self.log_box.pack(side="bottom", fill="x")
+        ttk.Label(outer, text="LOG", style="Mono.TLabel").pack(side="bottom", anchor="w", pady=(8, 4))
 
-        ttk.Label(frm, text="Scan file (STL)  -  in adapt mode, the NEW person's scan:").grid(row=0, column=0, columnspan=3, sticky="w")
+        tabs = ttk.Notebook(outer)
+        tabs.pack(fill="both", expand=True)
+        holder = ttk.Frame(tabs)
+        frm = ttk.Frame(tabs, padding=(4, 8, 4, 4))
+        tabs.add(holder, text="PATIENT SOCKET")
+        patient = self.scrolling(holder)
+        tabs.add(frm, text="OTHER EXPORTS")
+        self.build_patient_tab(patient)
+
+        ttk.Label(frm, text="Scan file (STL). In adapt mode, the new person's scan:").grid(
+            row=0, column=0, columnspan=3, sticky="w")
         ttk.Entry(frm, textvariable=self.stl_path, width=44).grid(
             row=1, column=0, columnspan=2, sticky="we"
         )
-        ttk.Button(frm, text="Browse...", command=self.browse_file).grid(row=1, column=2)
+        ttk.Button(frm, text="Browse...", command=self.browse_file).grid(row=1, column=2, padx=(6, 0))
 
         # --- Mode selector ---
         mode_frame = ttk.LabelFrame(frm, text="Export mode")
@@ -1969,7 +2072,7 @@ class SlicerGUI:
         ttk.Label(
             self.dense_frame,
             text="Must match the 'Expected spacing' value in the Onshape feature.",
-            foreground="gray",
+            style="Muted.TLabel",
         ).grid(row=0, column=2, sticky="w", padx=(6, 0))
 
         ttk.Label(self.dense_frame, text="Points per station:").grid(row=1, column=0, sticky="w")
@@ -1980,7 +2083,7 @@ class SlicerGUI:
         ttk.Label(
             self.dense_frame,
             text="Higher = smoother but less detail. Must be odd; try 5-9 at 5mm spacing.",
-            foreground="gray",
+            style="Muted.TLabel",
         ).grid(row=2, column=2, sticky="w", padx=(6, 0))
 
         # --- Superellipse mode fields ---
@@ -1997,7 +2100,7 @@ class SlicerGUI:
             self.superellipse_frame,
             text="Comma-separated, e.g. 20,40,60,80,100 (matches how forearm\n"
                  "anthropometry studies report cross-sections). One fitted row per station.",
-            foreground="gray",
+            style="Muted.TLabel",
         ).grid(row=1, column=0, columnspan=3, sticky="w")
 
         ttk.Checkbutton(
@@ -2010,7 +2113,7 @@ class SlicerGUI:
             row=3, column=1, sticky="w"
         )
         ttk.Label(
-            self.superellipse_frame, text="0 = touching the scan, never clipping.", foreground="gray",
+            self.superellipse_frame, text="0 = touching the scan, never clipping.", style="Muted.TLabel",
         ).grid(row=3, column=2, sticky="w", padx=(6, 0))
         ttk.Label(self.superellipse_frame, text="Growth:").grid(row=4, column=0, sticky="w")
         ttk.Combobox(
@@ -2020,7 +2123,7 @@ class SlicerGUI:
         ttk.Label(
             self.superellipse_frame,
             text="equal = both semi-axes grow the same amount;\nscale = keep the aspect ratio.",
-            foreground="gray",
+            style="Muted.TLabel",
         ).grid(row=4, column=2, sticky="w", padx=(6, 0))
         ttk.Checkbutton(
             self.superellipse_frame,
@@ -2036,32 +2139,6 @@ class SlicerGUI:
         ttk.Label(self.superellipse_frame, text="Loft 'Added height' (mm):").grid(row=7, column=0, sticky="w")
         ttk.Entry(self.superellipse_frame, textvariable=self.loft_added_height, width=10).grid(
             row=7, column=1, sticky="w")
-        ttk.Label(self.superellipse_frame, text="General stations CSV:").grid(row=8, column=0, sticky="w")
-        ttk.Entry(self.superellipse_frame, textvariable=self.patient_general_csv, width=34).grid(
-            row=8, column=1, sticky="we")
-        ttk.Button(self.superellipse_frame, text="Browse...",
-                   command=lambda: self.browse_base_csv(self.patient_general_csv)).grid(row=8, column=2)
-        ttk.Label(
-            self.superellipse_frame,
-            text="Patient fit only, optional: lines the scan up with the general shell and uses\n"
-                 "its station positions instead of the ones above. The scan sets the length,\n"
-                 "added height isn't used. Clearance is the liner thickness over soft tissue\n"
-                 "(e.g. 3), more over bony spots and the limb's end. Growth and tightening don't apply.",
-            foreground="gray",
-        ).grid(row=9, column=0, columnspan=3, sticky="w")
-        ttk.Label(self.superellipse_frame, text="Relief zones:").grid(row=10, column=0, sticky="w")
-        ttk.Entry(self.superellipse_frame, textvariable=self.patient_zones, width=34).grid(
-            row=10, column=1, sticky="we")
-        ttk.Label(
-            self.superellipse_frame,
-            text="With the general CSV. auto finds the bony spots and draws them in <name>_pressure.png;\n"
-                 "or none, or zones as z from-to@angle±half width, e.g. 146-176@78±15; 35-65@346",
-            foreground="gray",
-        ).grid(row=11, column=0, columnspan=3, sticky="w")
-        ttk.Checkbutton(
-            self.superellipse_frame, text="Top station locked in Onshape (quick-disconnect ring)",
-            variable=self.patient_lock_top,
-        ).grid(row=12, column=0, columnspan=3, sticky="w")
 
         # --- Adapt mode fields ---
         self.adapt_frame = ttk.LabelFrame(frm, text="Adapt mode settings")
@@ -2080,7 +2157,7 @@ class SlicerGUI:
             self.adapt_frame,
             text="independent = major and minor sized separately (closest fit);\n"
                  "equal = same amount on both; scale = keep aspect ratio.",
-            foreground="gray",
+            style="Muted.TLabel",
         ).grid(row=3, column=0, columnspan=3, sticky="w")
         ttk.Checkbutton(self.adapt_frame, text="Allow shrinking (a smaller arm gets a smaller shell)",
                         variable=self.adapt_shrink).grid(row=4, column=0, columnspan=3, sticky="w")
@@ -2089,14 +2166,14 @@ class SlicerGUI:
         ttk.Label(
             self.adapt_frame,
             text="Stations are matched by % of length. Tick Auto-align below for a scan in any orientation.",
-            foreground="gray",
+            style="Muted.TLabel",
         ).grid(row=6, column=0, columnspan=3, sticky="w")
         ttk.Label(self.adapt_frame, text="Loft 'Added height' (mm):").grid(row=7, column=0, sticky="w")
         ttk.Entry(self.adapt_frame, textvariable=self.loft_added_height, width=10).grid(row=7, column=1, sticky="w")
         ttk.Label(
             self.adapt_frame,
             text="Same value as in the Onshape loft feature (e.g. -50).\nUsed for <name>_in_loft_frame.stl.",
-            foreground="gray",
+            style="Muted.TLabel",
         ).grid(row=7, column=2, sticky="w", padx=(6, 0))
 
         # --- Shared: axis ---
@@ -2107,7 +2184,7 @@ class SlicerGUI:
         ttk.Label(
             frm,
             text="The limb's long axis must already be aligned to this axis in the scan.",
-            foreground="gray",
+            style="Muted.TLabel",
         ).grid(row=6, column=2, sticky="w", padx=(6, 0), pady=(10, 0))
 
         ttk.Checkbutton(
@@ -2121,14 +2198,225 @@ class SlicerGUI:
         )
         self.run_button.grid(row=10, column=0, columnspan=3, pady=16, sticky="we")
 
-        ttk.Label(frm, text="Log:").grid(row=11, column=0, sticky="w")
-        self.log_box = tk.Text(frm, height=14, width=64, state="disabled")
-        self.log_box.grid(row=12, column=0, columnspan=3, sticky="nsew")
-
         frm.columnconfigure(0, weight=1)
-        frm.rowconfigure(12, weight=1)
 
         self.on_mode_change()
+
+    def wordmark(self, parent):
+        from tkinter import font as tkfont
+        text = "Better Bionics"
+        f = tkfont.Font(root=self.root, font=self.fonts["title"])
+        cv = tk.Canvas(parent, height=f.metrics("linespace") + 4, bg=THEME["bg"], highlightthickness=0)
+        x, width = 0, f.measure(text)
+        for ch in text:
+            cv.create_text(x, 2, anchor="nw", text=ch, font=f, fill=_gradient(x / width))
+            x += f.measure(ch)
+        return cv
+
+    def scrolling(self, holder):
+        """A frame inside holder that scrolls up and down when it doesn't fit."""
+        self.scroll_view = cv = tk.Canvas(holder, bg=THEME["bg"], highlightthickness=0)
+        bar = ttk.Scrollbar(holder, orient="vertical", command=cv.yview)
+        inner = ttk.Frame(cv, padding=(4, 0, 12, 8))
+        window = cv.create_window(0, 0, anchor="nw", window=inner)
+        cv.configure(yscrollcommand=bar.set)
+        cv.pack(side="left", fill="both", expand=True)
+        bar.pack(side="right", fill="y")
+        inner.bind("<Configure>", lambda e: cv.configure(scrollregion=cv.bbox("all")))
+        cv.bind("<Configure>", lambda e: cv.itemconfigure(window, width=e.width))
+
+        def wheel(e):
+            if cv.winfo_height() < inner.winfo_height():
+                cv.yview_scroll(-1 if (e.delta > 0 or e.num == 4) else 1, "units")
+        for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            holder.bind_all(seq, lambda e: wheel(e) if str(e.widget).startswith(str(holder)) else None, add="+")
+        return inner
+
+    def section(self, parent, row, number, title):
+        """Numbered section label: '01 / TITLE' and a dashed line ending in a pink dot."""
+        cv = tk.Canvas(parent, height=22, bg=THEME["bg"], highlightthickness=0)
+        cv.grid(row=row, column=0, columnspan=3, sticky="we", pady=(10, 4))
+
+        def draw(_event=None):
+            cv.delete("all")
+            w = cv.winfo_width()
+            n = cv.create_text(0, 11, anchor="w", text=f"{number} /", fill=THEME["accent"], font=self.fonts["label"])
+            t = cv.create_text(cv.bbox(n)[2] + 6, 11, anchor="w", text=title.upper(), fill=THEME["text"],
+                               font=self.fonts["label"])
+            cv.create_line(cv.bbox(t)[2] + 10, 11, w - 9, 11, fill=THEME["line_strong"], dash=(3, 3))
+            cv.create_oval(w - 7, 8, w - 1, 14, fill=THEME["accent"], outline="")
+        cv.bind("<Configure>", draw)
+
+    def build_patient_tab(self, tab):
+        tab.columnconfigure(1, weight=1)
+        muted = {"style": "Muted.TLabel"}
+
+        self.section(tab, 0, "01", "Scan")
+        ttk.Entry(tab, textvariable=self.p_scan).grid(row=1, column=0, columnspan=2, sticky="we")
+        ttk.Button(tab, text="Browse...", command=self.browse_patient_scan).grid(row=1, column=2, padx=(6, 0))
+        ttk.Checkbutton(tab, text="Line the scan up first", variable=self.p_align).grid(
+            row=2, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        ttk.Label(tab, text="Long axis up, narrow end up. Untick only for a scan this tool already lined up "
+                            "(<name>_aligned.stl).", **muted).grid(row=3, column=0, columnspan=3, sticky="w")
+
+        self.section(tab, 4, "02", "General shell")
+        ttk.Entry(tab, textvariable=self.p_general).grid(row=5, column=0, columnspan=2, sticky="we")
+        ttk.Button(tab, text="Browse...", command=lambda: self.browse_base_csv(self.p_general)).grid(
+            row=5, column=2, padx=(6, 0))
+        ttk.Label(tab, text="The general shell's stations CSV, the one in the loft feature's table.", **muted).grid(
+            row=6, column=0, columnspan=3, sticky="w")
+        ttk.Checkbutton(tab, text="Top station is locked in Onshape (quick-disconnect ring)",
+                        variable=self.p_lock_top).grid(row=7, column=0, columnspan=3, sticky="w", pady=(6, 0))
+
+        self.section(tab, 8, "03", "Liner and relief")
+        ttk.Label(tab, text="Liner thickness (mm)").grid(row=9, column=0, sticky="w")
+        ttk.Entry(tab, textvariable=self.p_liner, width=8).grid(row=9, column=1, sticky="w", padx=(10, 0))
+        ttk.Label(tab, text="Over soft tissue. Bony spots get 1.5 mm more, the residual end 2 mm more.",
+                  **muted).grid(row=10, column=0, columnspan=3, sticky="w")
+        ttk.Label(tab, text="Relief zones").grid(row=11, column=0, sticky="w", pady=(8, 0))
+        ttk.Entry(tab, textvariable=self.p_zones).grid(row=11, column=1, columnspan=2, sticky="we", padx=(10, 0),
+                                                         pady=(8, 0))
+        ttk.Label(tab, text="auto finds the bony spots. Or none, or zones as height from-to@angle±half width:\n"
+                            "146-176@78±15; 35-65@346. Heights in mm from the elbow end, angles from +X towards +Y.",
+                  **muted).grid(row=12, column=0, columnspan=3, sticky="w")
+
+        self.section(tab, 13, "04", "Save as")
+        ttk.Entry(tab, textvariable=self.p_out).grid(row=14, column=0, columnspan=2, sticky="we")
+        ttk.Button(tab, text="Browse...", command=self.browse_patient_out).grid(row=14, column=2, padx=(6, 0))
+        ttk.Label(tab, text="The stations CSV. The other files are named after it.", **muted).grid(
+            row=15, column=0, columnspan=3, sticky="w")
+
+        run = ttk.Frame(tab)
+        run.grid(row=16, column=0, columnspan=3, sticky="we", pady=(12, 0))
+        run.columnconfigure(1, weight=1)
+        self.p_run = ttk.Button(run, text="Make socket files", style="Primary.TButton", command=self.run_patient)
+        self.p_run.grid(row=0, column=0, sticky="w")
+        self.p_status = ttk.Label(run, text="", style="Muted.TLabel")
+        self.p_status.grid(row=0, column=1, sticky="w", padx=(12, 0))
+        self.p_progress = ttk.Progressbar(run, mode="indeterminate")
+
+        self.result = ttk.Frame(tab)
+        self.result.grid(row=17, column=0, columnspan=3, sticky="we")
+        self.result.columnconfigure(0, weight=1)
+
+    def browse_patient_scan(self):
+        path = filedialog.askopenfilename(filetypes=[("STL files", "*.stl"), ("All files", "*.*")])
+        if path:
+            self.p_scan.set(path)
+            if not self.p_out.get().strip():
+                self.p_out.set(os.path.splitext(path)[0] + "_socket.csv")
+
+    def browse_patient_out(self):
+        start = self.p_out.get().strip()
+        path = filedialog.asksaveasfilename(defaultextension=".csv", filetypes=[("CSV files", "*.csv")],
+                                            initialdir=os.path.dirname(start) or None,
+                                            initialfile=os.path.basename(start) or "socket.csv")
+        if path:
+            self.p_out.set(path)
+
+    def load_settings(self):
+        import json
+        try:
+            with open(SETTINGS_PATH) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def save_settings(self):
+        import json
+        try:
+            with open(SETTINGS_PATH, "w") as f:
+                json.dump({"general_csv": self.p_general.get().strip(), "lock_top": self.p_lock_top.get(),
+                           "liner_mm": self.p_liner.get().strip()}, f)
+        except OSError:
+            pass
+
+    def later(self, fn, *args):
+        """Runs fn on the GUI thread; tk isn't safe to touch from the worker."""
+        self.root.after(0, lambda: fn(*args))
+
+    def run_patient(self):
+        scan, general, out = self.p_scan.get().strip(), self.p_general.get().strip(), self.p_out.get().strip()
+        if not os.path.isfile(scan):
+            messagebox.showerror("Scan", "Pick the scan (STL) first.")
+            return
+        if not os.path.isfile(general):
+            messagebox.showerror("General shell", "Pick the general shell's stations CSV.")
+            return
+        if not out:
+            messagebox.showerror("Save as", "Pick where to save the stations CSV.")
+            return
+        try:
+            liner = float(self.p_liner.get())
+            if liner <= 0:
+                raise ValueError
+        except ValueError:
+            messagebox.showerror("Liner", "Liner thickness has to be a number above 0, e.g. 3.")
+            return
+        try:
+            zones = parse_zones(self.p_zones.get())
+        except ValueError as e:
+            messagebox.showerror("Relief zones", str(e))
+            return
+        self.save_settings()
+        stem = out[:-4] if out.lower().endswith(".csv") else out
+        lock_top, align = self.p_lock_top.get(), self.p_align.get()
+        for child in self.result.winfo_children():
+            child.destroy()
+        self.p_run.configure(state="disabled")
+        self.p_status.configure(text="Working, this takes a few minutes...")
+        self.p_progress.grid(row=1, column=0, columnspan=2, sticky="we", pady=(10, 0))
+        self.p_progress.start(12)
+        self.log(f"Patient socket from {scan}")
+
+        def worker():
+            try:
+                path = scan
+                if align:
+                    path = stem + "_aligned.stl"
+                    align_scan_file(scan, path, progress_callback=self.log)
+                rows, fitted, _inside, arm, used, bumps = fit_patient_tight(
+                    path, general, liner_mm=liner, zones=zones, lock_top=lock_top, progress_callback=self.log)
+                write_csv(rows, stem + ".csv")
+                write_csv(arm, stem + "_arm.csv")
+                fitted.export(stem + "_in_loft_frame.stl")
+                pressure_picture(fitted, used, bumps, stem + "_pressure.png")
+                self.log(f"Done: {stem}.csv")
+                self.later(self.show_result, stem, used)
+            except Exception as e:
+                self.log(f"Error: {e}")
+                self.later(messagebox.showerror, "Error", str(e))
+            finally:
+                self.later(self.finish_patient)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def finish_patient(self):
+        self.p_progress.stop()
+        self.p_progress.grid_remove()
+        self.p_run.configure(state="normal")
+        self.p_status.configure(text="")
+
+    def show_result(self, stem, zones):
+        name = os.path.basename(stem)
+        box = self.result
+        self.section(box, 0, "05", "In Onshape")
+        steps = (f"1. Check the bony spots in {name}_pressure.png (boxes are the relief zones).\n"
+                 f"2. Loft feature: Sculpting Automated, fit CSV {name}.csv. The general CSV stays in the table.\n"
+                 f"3. Tick 'Also make the arm' and pick {name}_arm.csv, the liner's inside.\n"
+                 f"{name}_in_loft_frame.stl is the scan lined up with the shell, to check by eye.")
+        ttk.Label(box, text=steps, justify="left").grid(row=1, column=0, columnspan=3, sticky="w")
+        ttk.Label(box, text=f"Zones used: {zones_text(zones)}", style="Mono.TLabel", wraplength=680).grid(
+            row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        buttons = ttk.Frame(box)
+        buttons.grid(row=3, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        ttk.Button(buttons, text="Open pressure picture",
+                   command=lambda: _open_file(stem + "_pressure.png")).pack(side="left")
+        ttk.Button(buttons, text="Open folder",
+                   command=lambda: _open_file(os.path.dirname(stem) or ".")).pack(side="left", padx=(6, 0))
+        ttk.Button(buttons, text="Edit these zones",
+                   command=lambda: self.p_zones.set(zones_text(zones))).pack(side="left", padx=(6, 0))
+        self.root.after(100, lambda: self.scroll_view.yview_moveto(1.0))
 
     def on_mode_change(self):
         mode = self.mode.get()
@@ -2152,6 +2440,9 @@ class SlicerGUI:
             self.stl_path.set(path)
 
     def log(self, message):
+        if threading.current_thread() is not threading.main_thread():
+            self.later(self.log, message)
+            return
         self.log_box.configure(state="normal")
         self.log_box.insert("end", message + "\n")
         self.log_box.see("end")
@@ -2222,14 +2513,6 @@ class SlicerGUI:
                 return
 
             patient = self.patient_fit.get()
-            general_csv = self.patient_general_csv.get().strip() if patient else ""
-            zones = "auto"
-            if general_csv:
-                try:
-                    zones = parse_zones(self.patient_zones.get())
-                except ValueError as e:
-                    messagebox.showerror("Error", str(e))
-                    return
             if patient:
                 try:
                     loft_added_height = float(self.loft_added_height.get())
@@ -2313,22 +2596,6 @@ class SlicerGUI:
                         smoothing_window=smoothing_window,
                         progress_callback=self.log,
                     )
-                elif patient and general_csv:
-                    rows, scan, _inside, arm, zones, bumps = fit_patient_tight(
-                        stl_path, general_csv, axis=axis, liner_mm=clearance["clearance_mm"], zones=zones,
-                        lock_top=self.patient_lock_top.get(), progress_callback=self.log,
-                    )
-                    stem = out_path[:-4] if out_path.lower().endswith(".csv") else out_path
-                    scan.export(stem + "_in_loft_frame.stl")
-                    write_csv(arm, stem + "_arm.csv")
-                    pressure_picture(scan, zones, bumps, stem + "_pressure.png")
-                    self.log(f"Check the relief zones in {stem}_pressure.png. To change them, put this in "
-                             f"'Relief zones', edit and run again: {zones_text(zones)}")
-                    self.log(f"Pick {out_path} in the loft with Sculpting set to Automated, with the general CSV left "
-                             f"in the table. {stem}_in_loft_frame.stl is the scan lined up with the shell. "
-                             "The length comes from the scan, added height isn't used.")
-                    self.log(f"{stem}_arm.csv is the liner's inside (the arm, eased over the zones and the end): tick "
-                             "'Also make the arm' in the loft and pick it, to cut the liner with.")
                 elif patient:
                     self.log(f"Patient fit, station positions: {station_percentages}%")
                     rows, offs = fit_patient_scan(
