@@ -3291,6 +3291,10 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   wall 1 face (36,000 mm2), outer 195 faces, a flat face rejected; all features build. Liner split only picks
   bodies, unchanged. A ray across the cavity was tried first as the inner/outer test: it went out through the hub
   window.
+- All 12 Feature Studios of the Onshape document are now in the repo (read over the API from the "noah fit test"
+  branch). In use: loft, BOA, mount rows, EMG hub window, elbow extension (all in "general shell"), wrist quick
+  release, plus liner split (not placed yet). The rest are in `socket-design/archive/`: three only used by old test
+  part studios, three used nowhere (socket key, mesh mount merge, polygon plunger cup).
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 
