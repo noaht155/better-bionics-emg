@@ -3301,6 +3301,9 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   stations, a point where a ray from the section centre along each of its four axis directions meets the lofted
   wall, to pick as liner plug lock points. The loft doesn't use them. On in the "noah fit test" branch, all features
   build.
+- Liner split no longer fails when one of many lock points is bad (in the removed band, over a window, no liner
+  behind, closer than a head width to another point, or the plug won't build): that point is skipped with a
+  warning and a red dot, the rest still get plugs.
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 

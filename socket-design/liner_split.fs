@@ -329,6 +329,20 @@ export const linerSplitLocks = defineFeature(function(context is Context, id is 
         {
             const name = "Lock point " ~ (i + 1);
             const picked = pointOf(context, picks[i]);
+            var crowded = false;
+            for (var other in plugs)
+            {
+                if (norm(other.picked - picked) < 2 * headR)
+                {
+                    crowded = true;
+                }
+            }
+            if (crowded)
+            {
+                addDebugPoint(context, picked, DebugColor.RED);
+                warnings = append(warnings, name ~ " is closer than a plug head (" ~ inMm(2 * headR) ~ ") to another lock point. Skipped.");
+                continue;
+            }
             const near = evDistance(context, { "side0" : qOwnedByBody(shell, EntityType.FACE), "side1" : picked });
             const onFace = near.sides[0];
             const p = onFace.point;
@@ -345,7 +359,8 @@ export const linerSplitLocks = defineFeature(function(context is Context, id is 
             if (abs(dot(out, upBottom)) > 0.7)
             {
                 addDebugPoint(context, picked, DebugColor.RED);
-                throw regenError(name ~ " is nearest an end face of the shell, not its wall. Move it along the arm.", ["lockPoints"], picks[i]);
+                warnings = append(warnings, name ~ " is nearest an end face of the shell, not its wall. Move it along the arm." ~ " Skipped.");
+                continue;
             }
 
             const aboveBottom = dot(p - bottomAt, upBottom);
@@ -353,15 +368,17 @@ export const linerSplitLocks = defineFeature(function(context is Context, id is 
             if (aboveBottom > -(stemR + 1 * millimeter) && aboveTop < stemR + 1 * millimeter)
             {
                 addDebugPoint(context, picked, DebugColor.RED);
-                throw regenError(name ~ " is in the part that's removed, or within " ~ inMm(stemR + 1 * millimeter) ~
-                        " of its edge. Move it, or move the plane.", ["lockPoints"], picks[i]);
+                warnings = append(warnings, name ~ " is in the part that's removed, or within " ~ inMm(stemR + 1 * millimeter) ~
+                        " of its edge. Move it, or move the plane." ~ " Skipped.");
+                continue;
             }
 
             const wall = wallAt(context, shell, p, out);
             if (wall == undefined)
             {
                 addDebugPoint(context, picked, DebugColor.RED);
-                throw regenError(name ~ " has no shell wall under it (a window, the slot or an edge).", ["lockPoints"], picks[i]);
+                warnings = append(warnings, name ~ " has no shell wall under it (a window, the slot or an edge)." ~ " Skipped.");
+                continue;
             }
 
             // The piece whose outside is closest to the wall's inside here.
@@ -386,7 +403,8 @@ export const linerSplitLocks = defineFeature(function(context is Context, id is 
             if (host == undefined)
             {
                 addDebugPoint(context, picked, DebugColor.RED);
-                throw regenError(name ~ " has no liner behind the wall.", ["lockPoints"], picks[i]);
+                warnings = append(warnings, name ~ " has no liner behind the wall." ~ " Skipped.");
+                continue;
             }
             if (host.thick < 1 * millimeter)
             {
@@ -414,6 +432,7 @@ export const linerSplitLocks = defineFeature(function(context is Context, id is 
             println(name ~ ": " ~ host.label ~ ", wall " ~ inMm(wall.outer - wall.inner) ~ ", liner " ~
                     (host.thick < RAY_BACK ? inMm(host.thick) : "solid") ~ ".");
             plugs = append(plugs, {
+                        "picked" : picked,
                         "out" : out,
                         "base" : p + out * wall.inner,
                         "start" : host.surface - wall.inner - min(MAX_EMBED, 0.6 * host.thick),
@@ -423,7 +442,8 @@ export const linerSplitLocks = defineFeature(function(context is Context, id is 
         }
         if (size(plugs) == 0)
         {
-            warnings = append(warnings, "No lock points picked, so nothing holds the pieces in.");
+            warnings = append(warnings, size(picks) == 0 ? "No lock points picked, so nothing holds the pieces in." :
+                    "None of the lock points could take a plug, so nothing holds the pieces in.");
         }
 
         // =============================================================
@@ -451,46 +471,60 @@ export const linerSplitLocks = defineFeature(function(context is Context, id is 
         for (var i = 0; i < size(plugs); i += 1)
         {
             println("Step: plug " ~ (i + 1));
-            const plug = plugs[i];
-            const under = plug.wall + definition.headGap;
-            const tip = under + definition.headHeight;
-            const none = 0 * meter;
-
-            // Half the outline, along the stem (x) and out from its axis (y).
-            const outline = [
-                    vector(plug.start, none),
-                    vector(plug.start, stemR),
-                    vector(under, stemR),
-                    vector(under, headR),
-                    vector(under + definition.headHeight * 0.35, headR),
-                    vector(tip, stemR * 0.8),
-                    vector(tip, none)
-                ];
-            const sk = newSketchOnPlane(context, id + ("plugSk" ~ i), { "sketchPlane" : plane(plug.base, perpendicularVector(plug.out), plug.out) });
-            for (var k = 0; k < size(outline); k += 1)
+            try
             {
-                skLineSegment(sk, "line" ~ k, { "start" : outline[k], "end" : outline[(k + 1 == size(outline)) ? 0 : k + 1] });
-            }
-            skSolve(sk);
-            opRevolve(context, id + ("plug" ~ i), {
-                        "entities" : qSketchRegion(id + ("plugSk" ~ i)),
-                        "axis" : line(plug.base, plug.out),
-                        "angleForward" : 360 * degree
-                    });
+                const plug = plugs[i];
+                const under = plug.wall + definition.headGap;
+                const tip = under + definition.headHeight;
+                const none = 0 * meter;
 
-            const holeSk = newSketchOnPlane(context, id + ("holeSk" ~ i), { "sketchPlane" : plane(plug.base - plug.out * 1 * millimeter, plug.out) });
-            skCircle(holeSk, "hole", { "center" : vector(0, 0) * meter, "radius" : stemR + definition.holeClearance });
-            skSolve(holeSk);
-            opExtrude(context, id + ("hole" ~ i), {
-                        "entities" : qSketchRegion(id + ("holeSk" ~ i)),
-                        "direction" : plug.out,
-                        "endBound" : BoundingType.BLIND,
-                        "endDepth" : plug.wall + 3 * millimeter
-                    });
-            holes = append(holes, solidsFrom(id + ("hole" ~ i)));
+                // Half the outline, along the stem (x) and out from its axis (y).
+                const outline = [
+                        vector(plug.start, none),
+                        vector(plug.start, stemR),
+                        vector(under, stemR),
+                        vector(under, headR),
+                        vector(under + definition.headHeight * 0.35, headR),
+                        vector(tip, stemR * 0.8),
+                        vector(tip, none)
+                    ];
+                const sk = newSketchOnPlane(context, id + ("plugSk" ~ i), { "sketchPlane" : plane(plug.base, perpendicularVector(plug.out), plug.out) });
+                for (var k = 0; k < size(outline); k += 1)
+                {
+                    skLineSegment(sk, "line" ~ k, { "start" : outline[k], "end" : outline[(k + 1 == size(outline)) ? 0 : k + 1] });
+                }
+                skSolve(sk);
+                opRevolve(context, id + ("plug" ~ i), {
+                            "entities" : qSketchRegion(id + ("plugSk" ~ i)),
+                            "axis" : line(plug.base, plug.out),
+                            "angleForward" : 360 * degree
+                        });
+
+                const holeSk = newSketchOnPlane(context, id + ("holeSk" ~ i), { "sketchPlane" : plane(plug.base - plug.out * 1 * millimeter, plug.out) });
+                skCircle(holeSk, "hole", { "center" : vector(0, 0) * meter, "radius" : stemR + definition.holeClearance });
+                skSolve(holeSk);
+                opExtrude(context, id + ("hole" ~ i), {
+                            "entities" : qSketchRegion(id + ("holeSk" ~ i)),
+                            "direction" : plug.out,
+                            "endBound" : BoundingType.BLIND,
+                            "endDepth" : plug.wall + 3 * millimeter
+                        });
+                holes = append(holes, solidsFrom(id + ("hole" ~ i)));
+                plugs[i].built = true;
+            }
+            catch
+            {
+                const leftover = qUnion([qCreatedBy(id + ("plug" ~ i), EntityType.BODY), qCreatedBy(id + ("hole" ~ i), EntityType.BODY)]);
+                if (!isQueryEmpty(context, leftover))
+                {
+                    opDeleteBodies(context, id + ("dropPlug" ~ i), { "entities" : leftover });
+                }
+                addDebugPoint(context, plugs[i].picked, DebugColor.RED);
+                warnings = append(warnings, "The plug at a lock point couldn't be built there. Skipped.");
+            }
         }
 
-        if (!definition.debug && size(plugs) > 0)
+        if (!definition.debug && size(holes) > 0)
         {
             println("Step: cutting the holes in the shell");
             opBoolean(context, id + "cutHoles", {
@@ -507,7 +541,7 @@ export const linerSplitLocks = defineFeature(function(context is Context, id is 
                     var tools = [body];
                     for (var i = 0; i < size(plugs); i += 1)
                     {
-                        if (plugs[i].body == body)
+                        if (plugs[i].body == body && plugs[i].built == true)
                         {
                             tools = append(tools, solidsFrom(id + ("plug" ~ i)));
                         }
