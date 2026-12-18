@@ -8,9 +8,9 @@ Every successful call counts against the key owner's yearly API limit, so each
 command says how many it uses.
 
     python onshape_api.py inspect <part studio URL>          # 2 calls
-    python onshape_api.py push-fs <part studio URL> a.fs ...  # about 15 calls
+    python onshape_api.py push-fs <part studio URL> a.fs ...  # about 20 calls
 
-push-fs saves a version of the document first, so any change can be undone from
+push-fs saves a version first (the next V number), so any change can be undone from
 Onshape's version history. It finds each Feature Studio by the feature name in
 its code (annotation "Feature Type Name") and replaces the code, or adds a new
 Feature Studio when none has it. Then it lists any feature that fails in the part studio.
@@ -80,6 +80,15 @@ def inspect(url):
     print(f"\n{api.calls} API calls used.")
 
 
+def save_version(api, did, wid):
+    """Saves a version named the next V number after the document's highest (V27 -> V28)."""
+    taken = [int(m[1]) for v in api.request("GET", f"/documents/d/{did}/versions")
+             if (m := re.fullmatch(r"V(\d+)", v["name"].strip()))]
+    name = f"V{max(taken, default=0) + 1}"
+    api.request("POST", f"/documents/d/{did}/versions", json={"documentId": did, "workspaceId": wid, "name": name})
+    return name
+
+
 def feature_names(code):
     return set(re.findall(r'"Feature Type Name"\s*:\s*"([^"]*)"', code))
 
@@ -95,12 +104,8 @@ def push_feature_scripts(url, paths):
             raise SystemExit(f"{path} has no Feature Type Name, can't tell which Feature Studio it belongs in.")
         files[path] = (code, names)
     api = Onshape()
-    from datetime import datetime
-    stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
-    api.request("POST", f"/documents/d/{did}/versions",
-                json={"documentId": did, "workspaceId": wid, "name": f"Before FeatureScript update {stamp}",
-                      "description": "Saved by onshape_api.py push-fs: " + ", ".join(os.path.basename(p) for p in paths)})
-    print(f"Saved version 'Before FeatureScript update {stamp}'.")
+    name = save_version(api, did, wid)
+    print(f"Saved version {name}.")
     studios = [e for e in api.request("GET", f"/documents/d/{did}/w/{wid}/elements")
                if e["elementType"] == "FEATURESTUDIO"]
     current = {}
