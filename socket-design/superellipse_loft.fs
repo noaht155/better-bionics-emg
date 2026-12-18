@@ -85,6 +85,13 @@ const TILT_ANGLE_BOUNDS =
     (radian) : 0
 } as AngleBoundSpec;
 
+const PLUG_SPACING_BOUNDS =
+{
+    (meter) : [0.001, 0.005, 0.1],
+    (millimeter) : 5,
+    (inch) : 0.2
+} as LengthBoundSpec;
+
 const FIT_INFLUENCE_BOUNDS =
 {
     (unitless) : [0, 1, 1]
@@ -474,6 +481,15 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
         annotation { "Name" : "Create axis end points (4 per station)", "Default" : false }
         definition.makeAxisPoints is boolean;
 
+        annotation { "Name" : "Plug points between the bottom two stations", "Default" : false }
+        definition.makePlugPoints is boolean;
+
+        if (definition.makePlugPoints)
+        {
+            annotation { "Name" : "Plug point spacing" }
+            isLength(definition.plugSpacing, PLUG_SPACING_BOUNDS);
+        }
+
         annotation { "Name" : "Stations", "Item name" : "Station" }
         definition.stations is array;
         for (var station in definition.stations)
@@ -762,6 +778,46 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
             opLoft(context, id + "loft1", {
                 "profileSubqueries" : profiles
             });
+        }
+
+        // Points on the lofted wall for the liner plugs, in the four axis directions,
+        // every plugSpacing between the first two stations. Nothing is built from them.
+        if (definition.makePlugPoints == true && size(sections) > 1)
+        {
+            if (definition.outputType == LoftOutputType.NONE)
+            {
+                reportFeatureWarning(context, id, "Plug points need the loft: set Output type to Surface only or Solid.");
+            }
+            else
+            {
+                const wall = qCreatedBy(id + "loft1", EntityType.FACE);
+                const lo = sections[0];
+                const hi = sections[1];
+                var k = 0;
+                for (var z = lo.z + definition.plugSpacing; z < hi.z - definition.plugSpacing / 2; z += definition.plugSpacing)
+                {
+                    const w = (z - lo.z) / (hi.z - lo.z);
+                    const centre = vector(mix(lo.cx, hi.cx, w), mix(lo.cy, hi.cy, w), z);
+                    const tilt = mix(lo.tilt, hi.tilt, w);
+                    for (var quarter = 0; quarter < 4; quarter += 1)
+                    {
+                        const turn = tilt + quarter * 90 * degree;
+                        const hits = evRaycast(context, {
+                                    "entities" : wall,
+                                    "ray" : line(centre, vector(cos(turn), sin(turn), 0))
+                                });
+                        if (size(hits) > 0)
+                        {
+                            opPoint(context, id + ("plugPoint" ~ k), { "point" : hits[size(hits) - 1].intersection });
+                            k += 1;
+                        }
+                    }
+                }
+                if (k == 0)
+                {
+                    reportFeatureWarning(context, id, "No plug points: the bottom two stations are closer than the spacing.");
+                }
+            }
         }
 
         if (size(extraCurves) > 0 && definition.keepCurves && definition.outputType != LoftOutputType.NONE)

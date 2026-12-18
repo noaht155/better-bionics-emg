@@ -3297,6 +3297,10 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   part studios, three used nowhere (socket key, mesh mount merge, polygon plunger cup).
 - One feature splits and locks the liner (Noah): Liner split + locks. Socket key (anti-rotation ribs and a snap bead,
   "locking geometry" tab) is removed from the repo; the tab is deleted by hand, the API key has no delete right.
+- Loft option "Plug points between the bottom two stations" (Noah): every 5 mm (setting) between the first two
+  stations, a point where a ray from the section centre along each of its four axis directions meets the lofted
+  wall, to pick as liner plug lock points. The loft doesn't use them. On in the "noah fit test" branch, all features
+  build.
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 
