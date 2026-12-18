@@ -186,7 +186,7 @@ export const linerSplitLocks = defineFeature(function(context is Context, id is 
         annotation { "Name" : "Arm-side edge fillet (0 = none)" }
         isLength(definition.edgeFillet, EDGE_FILLET_BOUNDS);
 
-        annotation { "Name" : "Lock points (one plug each, on the ring and the cup)", "Filter" : EntityType.VERTEX || BodyType.MATE_CONNECTOR }
+        annotation { "Name" : "Lock points (any number, a plug at each, e.g. 4 on the ring and 4 on the cup)", "Filter" : EntityType.VERTEX || BodyType.MATE_CONNECTOR }
         definition.lockPoints is Query;
 
         annotation { "Group Name" : "Plugs", "Collapsed By Default" : false }
