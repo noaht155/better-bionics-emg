@@ -8,9 +8,9 @@ Every successful call counts against the key owner's yearly API limit, so each
 command says how many it uses.
 
     python onshape_api.py inspect <part studio URL>          # 2 calls
-    python onshape_api.py push-fs <part studio URL> a.fs ...  # about 20 calls
+    python onshape_api.py push-fs <part studio URL> a.fs ...  # about 10 calls
     python onshape_api.py push-fs --no-version <part studio URL> a.fs ...
-    python onshape_api.py patient <template URL> <fit.csv> <out folder> [name]   # about 20 calls
+    python onshape_api.py patient <template URL> <fit.csv> <out folder> [name]   # about 10 calls
 
 push-fs saves a version first (the next V number), so any change can be undone from
 Onshape's version history. It finds each Feature Studio by the feature name in
@@ -29,6 +29,7 @@ import json
 import os
 import re
 import sys
+import time
 
 import requests
 
@@ -53,7 +54,12 @@ class Onshape:
     def request(self, method, path, raw=False, **kwargs):
         if raw:
             kwargs.setdefault("headers", {})["Accept"] = "*/*"
-        r = self.session.request(method, BASE + path, timeout=300, allow_redirects=not raw, **kwargs)
+        for wait in (5, 15, 30, 60, 0):
+            r = self.session.request(method, BASE + path, timeout=300, allow_redirects=not raw, **kwargs)
+            if r.status_code != 429 or not wait:
+                break
+            # Too many requests in a short time: Onshape asks to slow down.
+            time.sleep(min(int(r.headers.get("Retry-After", wait)), 120))
         if raw and r.is_redirect:
             # Downloads redirect to another Onshape host; requests drops the auth header on the way.
             r = self.session.get(r.headers["Location"], timeout=300, headers={
@@ -148,9 +154,14 @@ def push_feature_scripts(url, paths, version=True):
                     json={"contents": code, "serializationVersion": r["serializationVersion"],
                           "sourceMicroversion": r["sourceMicroversion"], "rejectMicroversionSkew": False})
         print(f"{name}: {'updated' if hits else 'new Feature Studio'} from {os.path.basename(path)}.")
-    states = api.request("GET", f"/partstudios/d/{did}/w/{wid}/e/{eid}/features").get("featureStates", {})
-    bad = {k: v.get("featureStatus") for k, v in states.items() if v.get("featureStatus") not in (None, "OK")}
-    print("Every feature in the part studio builds." if not bad else f"Features not OK: {bad}")
+    try:
+        states = api.request("GET", f"/partstudios/d/{did}/w/{wid}/e/{eid}/features").get("featureStates", {})
+    except SystemExit as e:
+        print(f"Couldn't check the part studio afterwards: {e}")
+        states = None
+    if states is not None:
+        bad = {k: v.get("featureStatus") for k, v in states.items() if v.get("featureStatus") not in (None, "OK")}
+        print("Every feature in the part studio builds." if not bad else f"Features not OK: {bad}")
     print(f"{api.calls} API calls used.")
 
 
@@ -200,17 +211,36 @@ def _messages(api, did, wid, eid, features, names):
     return (r.get("result") or {}).get("value", "")
 
 
+def _not_ok(api, did, wid, eid, features):
+    """{feature name: status message} for every feature that isn't OK, in one call. Reading the
+    feature list again would do it too, but Onshape locks that endpoint for a day after a burst."""
+    live = [(f["name"], f["featureId"]) for f in features["features"] if not f.get("suppressed")]
+    rows = ",".join(f'["{n}", "{i}"]' for n, i in live)
+    script = ("function(context is Context, queries is map)\n{ var s = \"\";\n"
+              f"for (var f in [{rows}])\n"
+              "{ const st = getFeatureStatus(context, makeId(f[1]));\n"
+              "  if (st != undefined && st.statusType != undefined && toString(st.statusType) != \"OK\" && toString(st.statusType) != \"INFO\")\n"
+              "    s ~= f[0] ~ \": \" ~ toString(st.statusEnum) ~ \" \" ~ (st.statusMsg == undefined ? \"\" : st.statusMsg) ~ \"\\n\"; }\n"
+              "return s; }")
+    r = api.request("POST", f"/partstudios/d/{did}/w/{wid}/e/{eid}/featurescript", json={"script": script, "queries": {}})
+    if r.get("result") is None:
+        return {"(status check)": "; ".join(n.get("message", "") for n in r.get("notices", []))}
+    return dict(line.split(": ", 1) for line in r["result"]["value"].splitlines() if ": " in line)
+
+
 def general_csv(url, path, api=None):
-    """Downloads the general shell's stations CSV, the one in the template's loft table."""
+    """Downloads the general shell's stations CSV, the one in the template's loft table.
+    Returns (path, the part studio's features), the features to pass on to patient_socket."""
     did, wid, eid = parse_url(url)
     api = api or Onshape()
-    ns = _param(_one(_features(api, did, wid, eid), LOFT), "stationTable").get("namespace", "")
+    features = _features(api, did, wid, eid)
+    ns = _param(_one(features, LOFT), "stationTable").get("namespace", "")
     m = re.match(r"e([0-9a-f]{24})::", ns)
     if not m:
         raise SystemExit("The template's loft has no stations CSV in its table.")
     with open(path, "wb") as f:
         f.write(api.request("GET", f"/blobelements/d/{did}/w/{wid}/e/{m[1]}", raw=True))
-    return path
+    return path, features
 
 
 def _upload(api, did, wid, tabs, path, tab_name):
@@ -224,10 +254,51 @@ def _upload(api, did, wid, tabs, path, tab_name):
     return f"e{el['id']}::m{el['microversionId']}"
 
 
-def patient_socket(url, fit_csv, out_dir, name, log=print, api=None):
+def _export(api, did, wid, eid, parts, out_dir, name, log):
+    """All the output parts in one STL download (a zip, one file per part)."""
+    import io
+    import zipfile
+    wanted = {}
+    for part_name, suffix in OUTPUT_PARTS.items():
+        hits = [p["partId"] for p in parts if p["name"] == part_name and p.get("bodyType") == "solid"]
+        if len(hits) == 1:
+            wanted[part_name] = (hits[0], suffix)
+        else:
+            log(f"Onshape: {len(hits)} parts named {part_name}, not exported.")
+    if not wanted:
+        return {}
+    data = api.request("GET", f"/partstudios/d/{did}/w/{wid}/e/{eid}/stl", raw=True,
+                       params={"partIds": ",".join(p for p, _ in wanted.values()), "units": "millimeter",
+                               "mode": "binary", "resolution": "fine", "grouping": "false"})
+    os.makedirs(out_dir, exist_ok=True)
+    files = {}
+    if data[:2] == b"PK":
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            for part_name, (_, suffix) in wanted.items():
+                entry = [n for n in z.namelist() if os.path.splitext(os.path.basename(n))[0].endswith(part_name)]
+                if len(entry) != 1:
+                    log(f"Onshape: {part_name} not found in the download ({', '.join(z.namelist())}).")
+                    continue
+                files[part_name] = os.path.join(out_dir, f"{name}_{suffix}.stl")
+                with open(files[part_name], "wb") as f:
+                    f.write(z.read(entry[0]))
+    elif len(wanted) == 1:
+        part_name, (_, suffix) = next(iter(wanted.items()))
+        files[part_name] = os.path.join(out_dir, f"{name}_{suffix}.stl")
+        with open(files[part_name], "wb") as f:
+            f.write(data)
+    else:
+        raise SystemExit("Onshape sent the parts as one STL, not one file each.")
+    for path in files.values():
+        log(f"Onshape: wrote {path}.")
+    return files
+
+
+def patient_socket(url, fit_csv, out_dir, name, log=print, api=None, features=None):
     """Loads the fit into the template's loft, rebuilds, downloads the shell and liner
-    pieces as STL, then puts the loft and liner split back as they were. Returns
-    {part: STL path}."""
+    pieces as STL, then puts the loft back as it was. Returns {part: STL path}.
+    features: the part studio's features if just read (general_csv), saves a call.
+    About 9 calls."""
     did, wid, eid = parse_url(url)
     arm_csv = fit_csv[:-4] + "_arm.csv"
     for path in (fit_csv, arm_csv):
@@ -239,9 +310,9 @@ def patient_socket(url, fit_csv, out_dir, name, log=print, api=None):
     fit_ns = _upload(api, did, wid, tabs, fit_csv, "patient fit.csv")
     arm_ns = _upload(api, did, wid, tabs, arm_csv, "patient fit_arm.csv")
 
-    features = _features(api, did, wid, eid)
-    loft, split = _one(features, LOFT), _one(features, SPLIT)
-    saved = [json.loads(json.dumps(loft)), json.loads(json.dumps(split))]
+    features = features or _features(api, did, wid, eid)
+    loft = _one(features, LOFT)
+    saved = json.loads(json.dumps(loft))
     files = {}
     try:
         log("Onshape: switching the loft to the patient fit and rebuilding.")
@@ -251,39 +322,15 @@ def patient_socket(url, fit_csv, out_dir, name, log=print, api=None):
         _param(loft, "makeArm")["value"] = True
         _update(api, did, wid, eid, features, loft)
 
-        parts = api.request("GET", f"/parts/d/{did}/w/{wid}/e/{eid}")
-        arm = [p["partId"] for p in parts if p["name"] == "arm" and p.get("bodyType") == "solid"]
-        if len(arm) != 1:
-            raise SystemExit(f"Expected one part named arm from the loft, found {len(arm)}.")
-        features = _features(api, did, wid, eid)
-        split = _one(features, SPLIT)
-        _param(split, "arm")["queries"] = [{"btType": "BTMIndividualQuery-138", "deterministicIds": arm}]
-        _update(api, did, wid, eid, features, split)
-
-        features = _features(api, did, wid, eid)
-        broken = _broken(features)
+        broken = _not_ok(api, did, wid, eid, features)
         if broken:
             log("Onshape: features not OK with this fit, check the STLs:\n"
-                + _messages(api, did, wid, eid, features, list(broken)))
+                + "\n".join(f"{k}: {v}" for k, v in broken.items()))
         parts = api.request("GET", f"/parts/d/{did}/w/{wid}/e/{eid}")
-        os.makedirs(out_dir, exist_ok=True)
-        for part_name, suffix in OUTPUT_PARTS.items():
-            hits = [p["partId"] for p in parts if p["name"] == part_name and p.get("bodyType") == "solid"]
-            if len(hits) != 1:
-                log(f"Onshape: {len(hits)} parts named {part_name}, not exported.")
-                continue
-            stl = api.request("GET", f"/partstudios/d/{did}/w/{wid}/e/{eid}/stl", raw=True,
-                              params={"partIds": hits[0], "units": "millimeter", "mode": "binary",
-                                      "resolution": "fine"})
-            path = os.path.join(out_dir, f"{name}_{suffix}.stl")
-            with open(path, "wb") as f:
-                f.write(stl)
-            files[part_name] = path
-            log(f"Onshape: wrote {path}.")
+        files = _export(api, did, wid, eid, parts, out_dir, name, log)
     finally:
         log("Onshape: putting the template back.")
-        for feature in saved:
-            _update(api, did, wid, eid, _features(api, did, wid, eid), feature)
+        _update(api, did, wid, eid, features, saved)
     log(f"Onshape: done, {api.calls} API calls.")
     return files
 

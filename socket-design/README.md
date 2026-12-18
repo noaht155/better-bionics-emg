@@ -35,7 +35,7 @@ puts edited ones back (or paste them by hand).
 In the Patient socket tab, pick the scan and paste the general shell part studio's URL as the Onshape template.
 "Make socket files" fits the liner, loads the fit into the template's loft (tabs "patient fit.csv" and
 "patient fit_arm.csv", reused every run), rebuilds, downloads `<name>_shell.stl`, `<name>_liner_bottom_ring.stl`
-and `<name>_liner_top_cup.stl`, then puts the template back. About 20 API calls a run. Same from the command
+and `<name>_liner_top_cup.stl`, then puts the template back. About 10 API calls a run. Same from the command
 line: `python onshape_api.py patient <template URL> <name>.csv <out folder>`.
 
 The template needs: the loft with "Also make the insert" on (the insert is made from the loft's own sections, so

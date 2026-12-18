@@ -2392,7 +2392,7 @@ class SlicerGUI:
             try:
                 if template:
                     import onshape_api
-                    general_path = onshape_api.general_csv(template, stem + "_general.csv")
+                    general_path, template_features = onshape_api.general_csv(template, stem + "_general.csv")
                     self.log(f"General shell CSV from the template: {general_path}")
                 else:
                     general_path = general
@@ -2411,7 +2411,8 @@ class SlicerGUI:
                 if template:
                     import onshape_api
                     parts = onshape_api.patient_socket(template, stem + ".csv", os.path.dirname(stem) or ".",
-                                                            os.path.basename(stem), log=self.log)
+                                                            os.path.basename(stem), log=self.log,
+                                                            features=template_features)
                 self.later(self.show_result, stem, used, parts)
             except (Exception, SystemExit) as e:
                 self.log(f"Error: {e}")

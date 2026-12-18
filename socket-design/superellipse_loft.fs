@@ -252,6 +252,47 @@ function sectionBetween(fit is map, below is map, belowFit is map, above is map,
     return out;
 }
 
+// Sections lofted between each pair of stations. Changing it moves every face
+// pick on the shell once.
+const SECTIONS_PER_GAP = 7;
+
+// Catmull-Rom through the sections (z as the parameter), so the in-between
+// sections follow the same smooth path a loft through the stations would.
+function smoothBetween(rows is array, i is number, w is number) returns map
+{
+    const last = size(rows) - 1;
+    const lo = rows[i];
+    const hi = rows[i + 1];
+    const before = rows[max(i - 1, 0)];
+    const after = rows[min(i + 2, last)];
+    const dz = hi.z - lo.z;
+    const h00 = 2 * w * w * w - 3 * w * w + 1;
+    const h10 = w * w * w - 2 * w * w + w;
+    const h01 = -2 * w * w * w + 3 * w * w;
+    const h11 = w * w * w - w * w;
+    var out = { "z" : mix(lo.z, hi.z, w) };
+    for (var key in ["cx", "cy", "a", "b", "tilt", "n"])
+    {
+        const slopeLo = (hi[key] - before[key]) / (hi.z - before.z);
+        const slopeHi = (after[key] - lo[key]) / (after.z - lo.z);
+        out[key] = h00 * lo[key] + h10 * dz * slopeLo + h01 * hi[key] + h11 * dz * slopeHi;
+    }
+    return out;
+}
+
+// fitAt, but smooth between the fit rows instead of straight.
+function smoothFitAt(fit is array, along is number) returns map
+{
+    const top = size(fit) - 1;
+    const z = mix(fit[0].z, fit[top].z, min(max(along, 0), 1));
+    var k = 0;
+    while (k < top - 1 && z > fit[k + 1].z)
+    {
+        k += 1;
+    }
+    return smoothBetween(fit, k, (z - fit[k].z) / (fit[k + 1].z - fit[k].z));
+}
+
 // along: 0 at the first station, 1 at the last
 function fitAt(fit is array, along is number) returns map
 {
@@ -320,6 +361,8 @@ function makeArmSolid(context is Context, id is Id, table)
     opLoft(context, id + "solid", { "profileSubqueries" : profiles });
     opDeleteBodies(context, id + "cleanupRings", { "entities" : qUnion(sketches) });
     setProperty(context, { "entities" : qCreatedBy(id + "solid", EntityType.BODY), "propertyType" : PropertyType.NAME, "value" : "arm" });
+    // Liner split + locks finds the arm by this attribute, so it needs no pick.
+    setAttribute(context, { "entities" : qCreatedBy(id + "solid", EntityType.BODY), "name" : "socketArm", "attribute" : true });
 }
 
 // ---- Editing logic: builds the station table from CSV + offsets ----
@@ -736,39 +779,34 @@ export const loftFromSuperellipseStations = defineFeature(function(context is Co
             }
         }
 
-        // Extra sections from the fit CSV, in loft order between the stations.
+        // The same number of sections between every pair of stations, with or without
+        // a fit. Onshape finds a picked face again by the sections it was lofted
+        // from, so a fit with its own row count lost every pick on the shell.
         var extraCurves = [];
-        if (useFit)
+        var ordered = [];
+        for (var i = 0; i < stationCount; i += 1)
         {
-            const top = size(fitRows) - 1;
-            var ordered = [];
-            for (var i = 0; i < stationCount; i += 1)
+            ordered = append(ordered, profiles[i]);
+            if (i == stationCount - 1)
             {
-                ordered = append(ordered, profiles[i]);
-                if (i == stationCount - 1)
-                {
-                    break;
-                }
-                const from = (stationZs[i] - stationZs[0]) / tableLength;
-                const to = (stationZs[i + 1] - stationZs[0]) / tableLength;
-                for (var r = 1; r < top; r += 1)
-                {
-                    const along = (fitRows[r].z - fitRows[0].z) / (fitRows[top].z - fitRows[0].z);
-                    // Rows this close to a station are that station.
-                    if (along < from + 0.02 || along > to - 0.02)
-                    {
-                        continue;
-                    }
-                    const extra = sectionBetween(fitAt(fitRows, along), sections[i], fitAt(fitRows, from),
-                            sections[i + 1], fitAt(fitRows, to), (along - from) / (to - from));
-                    const curveId = id + ("fitCurve" ~ r);
-                    opFitSpline(context, curveId, { "points" : sectionPoints(extra, totalPoints) });
-                    ordered = append(ordered, qCreatedBy(curveId, EntityType.EDGE));
-                    extraCurves = append(extraCurves, qCreatedBy(curveId, EntityType.BODY));
-                }
+                break;
             }
-            profiles = ordered;
+            const from = useFit ? (stationZs[i] - stationZs[0]) / tableLength : 0;
+            const to = useFit ? (stationZs[i + 1] - stationZs[0]) / tableLength : 0;
+            for (var j = 1; j <= SECTIONS_PER_GAP; j += 1)
+            {
+                const w = j / (SECTIONS_PER_GAP + 1);
+                const extra = useFit ?
+                    sectionBetween(smoothFitAt(fitRows, mix(from, to, w)), sections[i], smoothFitAt(fitRows, from),
+                        sections[i + 1], smoothFitAt(fitRows, to), w) :
+                    smoothBetween(sections, i, w);
+                const curveId = id + ("fillCurve" ~ i ~ "_" ~ j);
+                opFitSpline(context, curveId, { "points" : sectionPoints(extra, totalPoints) });
+                ordered = append(ordered, qCreatedBy(curveId, EntityType.EDGE));
+                extraCurves = append(extraCurves, qCreatedBy(curveId, EntityType.BODY));
+            }
         }
+        profiles = ordered;
 
         if (definition.outputType == LoftOutputType.SURFACE_ONLY)
         {

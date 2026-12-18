@@ -3321,6 +3321,23 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   them. Same shape (one loft face, five shell faces), but the fit loft is built from 30 sections instead of 6,
   so Onshape no longer matches the picked face. Until that's fixed the exported shell has no BOA slot, mounts or
   hub cutouts.
+- Fixed: the loft now always lofts 7 sections between each pair of stations (Catmull-Rom through the stations
+  without a fit, through the fit rows with one), so the template and every patient have the same faces and picks
+  carry over. Template shell moved 0.05 to 0.2 mm (median) below z 125, 0.3 to 0.5 mm towards the narrow end.
+  Picks re-made once on the new faces: Intersection curves 1 and 2, BOA outer wall, mount rows inner wall.
+  Fillet 4 lost its edges and needs re-picking by hand. Saved V29 first.
+- With Chloe's fit loaded now: BOA, mount rows and liner split build (warnings only: some fillets at half radius).
+  Still failing: Extrude 1 (up to next finds no full stop on the narrower patient shell), Sketch 10 on its top
+  face, Extrude 5, Chamfer 1, Fillet 4. The mount pads press into the scan 0.5 mm typically, 1.1 at the 90th
+  percentile, which is the arm contact they're for.
+- Liner split finds the arm by the socketArm attribute the loft puts on it when its pick is empty, so a run needs
+  no pick (looking it up by name failed inside the feature). It warns when there's no arm or the cut removes
+  nothing, and an unexpected failure now names the step it stopped at instead of a bare REGEN_ERROR.
+- Final run on Chloe: shell plus both liner pieces hollow (ring 14 cm3, cup 77), the scan 0.5 mm into the cup (the
+  planned squeeze), 0.58 at the 99th percentile. 8 calls.
+- API use: a run is about 9 calls (feature JSON reused, status in one featurescript eval, all STLs in one zip).
+  Onshape locked the part studio's features endpoint for about 20 hours after a burst of reads (429, Retry-After
+  73472 s); the client now waits up to 2 minutes on a 429, and the run never reads that endpoint twice.
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 
