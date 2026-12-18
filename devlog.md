@@ -3295,6 +3295,8 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   branch). In use: loft, BOA, mount rows, EMG hub window, elbow extension (all in "general shell"), wrist quick
   release, plus liner split (not placed yet). The rest are in `socket-design/archive/`: three only used by old test
   part studios, three used nowhere (socket key, mesh mount merge, polygon plunger cup).
+- One feature splits and locks the liner (Noah): Liner split + locks. Socket key (anti-rotation ribs and a snap bead,
+  "locking geometry" tab) is removed from the repo; the tab is deleted by hand, the API key has no delete right.
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 
