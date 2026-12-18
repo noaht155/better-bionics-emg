@@ -7,7 +7,13 @@ either in the environment (ONSHAPE_ACCESS_KEY, ONSHAPE_SECRET_KEY) or in
 Every successful call counts against the key owner's yearly API limit, so each
 command says how many it uses.
 
-    python onshape_api.py inspect <part studio URL>     # 2 calls
+    python onshape_api.py inspect <part studio URL>          # 2 calls
+    python onshape_api.py push-fs <part studio URL> a.fs ...  # about 15 calls
+
+push-fs saves a version of the document first, so any change can be undone from
+Onshape's version history. It finds each Feature Studio by the feature name in
+its code (annotation "Feature Type Name") and replaces the code, or adds a new
+Feature Studio when none has it. Then it lists any feature that fails in the part studio.
 """
 import base64
 import json
@@ -74,8 +80,62 @@ def inspect(url):
     print(f"\n{api.calls} API calls used.")
 
 
+def feature_names(code):
+    return set(re.findall(r'"Feature Type Name"\s*:\s*"([^"]*)"', code))
+
+
+def push_feature_scripts(url, paths):
+    did, wid, eid = parse_url(url)
+    files = {}
+    for path in paths:
+        with open(path, encoding="utf-8") as f:
+            code = f.read()
+        names = feature_names(code)
+        if not names:
+            raise SystemExit(f"{path} has no Feature Type Name, can't tell which Feature Studio it belongs in.")
+        files[path] = (code, names)
+    api = Onshape()
+    from datetime import datetime
+    stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+    api.request("POST", f"/documents/d/{did}/versions",
+                json={"documentId": did, "workspaceId": wid, "name": f"Before FeatureScript update {stamp}",
+                      "description": "Saved by onshape_api.py push-fs: " + ", ".join(os.path.basename(p) for p in paths)})
+    print(f"Saved version 'Before FeatureScript update {stamp}'.")
+    studios = [e for e in api.request("GET", f"/documents/d/{did}/w/{wid}/elements")
+               if e["elementType"] == "FEATURESTUDIO"]
+    current = {}
+    for el in studios:
+        current[el["id"]] = (el["name"], api.request("GET", f"/featurestudios/d/{did}/w/{wid}/e/{el['id']}"))
+    for path, (code, names) in files.items():
+        hits = [k for k, (_, r) in current.items() if feature_names(r["contents"]) & names]
+        if len(hits) > 1:
+            print(f"Skipped {path}: {len(hits)} Feature Studios define {', '.join(names)}: "
+                  + ", ".join(current[k][0] for k in hits))
+            continue
+        if hits:
+            k = hits[0]
+            name, r = current[k]
+            if r["contents"].replace("\r\n", "\n") == code.replace("\r\n", "\n"):
+                print(f"{name}: already up to date.")
+                continue
+        else:
+            name = sorted(names)[0]
+            k = api.request("POST", f"/featurestudios/d/{did}/w/{wid}", json={"name": name})["id"]
+            r = api.request("GET", f"/featurestudios/d/{did}/w/{wid}/e/{k}")
+        api.request("POST", f"/featurestudios/d/{did}/w/{wid}/e/{k}",
+                    json={"contents": code, "serializationVersion": r["serializationVersion"],
+                          "sourceMicroversion": r["sourceMicroversion"], "rejectMicroversionSkew": False})
+        print(f"{name}: {'updated' if hits else 'new Feature Studio'} from {os.path.basename(path)}.")
+    states = api.request("GET", f"/partstudios/d/{did}/w/{wid}/e/{eid}/features").get("featureStates", {})
+    bad = {k: v.get("featureStatus") for k, v in states.items() if v.get("featureStatus") not in (None, "OK")}
+    print("Every feature in the part studio builds." if not bad else f"Features not OK: {bad}")
+    print(f"{api.calls} API calls used.")
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "inspect":
         inspect(sys.argv[2])
+    elif len(sys.argv) >= 4 and sys.argv[1] == "push-fs":
+        push_feature_scripts(sys.argv[2], sys.argv[3:])
     else:
         print(__doc__)

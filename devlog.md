@@ -3278,6 +3278,11 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   scan, general shell, liner and relief, save, then shows the Onshape steps and opens the pressure picture. The old
   modes are under Other exports. Remembers the general CSV, liner and lock in `~/.socket_slicer.json`. Run end to
   end from the button on Chloe's scan: same fit as above.
+- Onshape API works with Noah's EDU key. The loft's CSV fields point at a fixed saved version of a CSV tab, so a
+  new CSV needs the field pointed at the new version, not only an upload. `onshape_api.py push-fs` saves a version,
+  then replaces each Feature Studio's code by feature name: BOA slot and mount rows brought up to the repo, liner
+  split added as a new Feature Studio, loft already current. All 72 features in "general shell" build afterwards,
+  mount rows included (it failed on 2026-12-17). 31 API calls used so far.
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 
