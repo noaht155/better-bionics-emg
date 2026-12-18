@@ -3342,8 +3342,10 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 
 Socket (patient run works, 2026-12-18)
-- Picks on the shell's inner wall don't survive a fit: re-pick or rebuild the BOA, mount rows, hub planes and the
-  sketches on them so the exported shell has them. Then rerun the patient run on Chloe's scan.
+- With a fit: Extrude 1 (up to next, sketch at a fixed x) fails on the narrower patient shell, and Sketch 10,
+  Extrude 5, Chamfer 1 and Fillet 4 with it. Needs a placement relative to the shell (Noah). Fillet 4 also needs
+  its edges re-picked in the template.
+- Run the whole GUI path once more after the features endpoint lock ends.
 - Handover before Noah leaves: Onshape document ownership, repo access, the template URL for the next owner.
 
 Now: control on the signs
