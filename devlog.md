@@ -3270,6 +3270,10 @@ levels: r 0.995 to 0.999 per session, mean difference 0.005 to 0.013, a clench l
   - tightest bend of the wall along the arm on Chloe: 5 mm in the shoulder into the ring (z 180 to 190), 7 to 8 mm
     from 150 to 180. Both limbs are wider at the end than the ring, so the wall has to turn in there
 - Files for Chloe: `chloe_3mm.csv`, `chloe_3mm_arm.csv`, `chloe_3mm_pressure.png`. Not run in Onshape yet.
+- Noah leaves in about a week, so the socket tools have to hand over: `socket-design/README.md` (files, new
+  computer setup, handover), `requirements.txt`. Next: drive the Onshape document from Python over its API
+  (`onshape_api.py`, keys per person in `~/.onshape.json`). EDU plan: 2,500 API calls a year, a socket estimated
+  at 20 to 30.
 
 Perfboard: replace the motors on positions 3 and 4 and buzz-test them (the rest checked 2026-11-18).
 
